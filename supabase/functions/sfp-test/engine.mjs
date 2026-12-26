@@ -1,3 +1,4 @@
+import {validateActivity,activity} from './activity.mjs'
 // Transport-independent validation, scoring and projection for SFP Test.
 export const fields = ['ecc','meet','ea','h']
 const grades = ['Базовый','Уверенный','Мастер']
@@ -14,8 +15,11 @@ export function validate(c) {
   const extra={dashboard:[],annual:[],reports:['source','date','rows','revision'],settings:['rows','revision'],
     start:['title','minutes','pass','questions','recipients'],end:['quiz'],answer:['quiz','index','option'],finish:['quiz'],
     assign:['date','topic','note','due','rows'],confirm:['job','step']}
-  check(typeof c.action==='string' && Object.hasOwn(extra,c.action))
   check(typeof c.month==='string' && /^20\d\d-(0[1-9]|1[012])$/.test(c.month))
+  check(typeof c.action==='string')
+  const custom=validateActivity(c,{code,date,uuid,int,str,num})
+  if(custom)return custom
+  check(Object.hasOwn(extra,c.action))
   check(Object.keys(c).every(k=>['month','action',...extra[c.action]].includes(k)))
   if (['reports','settings','assign'].includes(c.action)) {
     check(Array.isArray(c.rows)&&int(c.rows.length,1,100)&&new Set(c.rows.map(x=>x?.id)).size===c.rows.length)
@@ -85,7 +89,7 @@ function card(person,role,month,today) {
   const out={id,name,team,settings:p,plan:pick(p),current,le:n?le(current,n,days):null,
     group:sum(daily),official,forecast,cut:cut?.date??null,after,before:sum(before),daysBefore:before.length,
     delta:before.length?diff(cut,sum(before)):null,reportCount:daily.length,
-    lastTelegram:daily.filter(r=>r.origin==='telegram').map(r=>r.time).sort().at(-1)??null}
+    lastTelegram:daily.filter(r=>['telegram','text'].includes(r.origin)).map(r=>r.time).sort().at(-1)??null}
   if(role!=='OBSERVER'){
     if(cut)out.pay={now:salary(official,p,person.rates),forecast:salary(forecast,p,person.rates)}
     out.history=person.history.map(h=>({...h,delta:h.before&&h.kind!=='settings'?diff(h.after,h.before):null}))
@@ -118,6 +122,10 @@ export function project(raw,c) {
   if (raw?.error)throw Error(raw.error)
   const role=raw?.kind
   check(roles.includes(role),'DENIED')
+  if(c.action==='download'){
+    check(role!=='OBSERVER'&&raw.base64&&raw.mime,'DENIED')
+    return {ok:true,role,base64:raw.base64,mime:raw.mime}
+  }
   if(c.action==='annual'){
     check(role==='ADMIN','DENIED')
     return {ok:true,role,year:c.month.slice(0,4),rows:raw.yearRows}
@@ -131,5 +139,11 @@ export function project(raw,c) {
     data.jobs=(raw.jobs??[]).filter(j=>role==='ADMIN'||j.code===own)
     data.quizzes=(raw.quizzes??[]).map(q=>exam(q,role,own,now))
   }
+  activity(raw,data)
+  if(c.action==='preview'){
+    check(role==='ADMIN','DENIED')
+    data.parsed=c.values
+  }
   return data
 }
+

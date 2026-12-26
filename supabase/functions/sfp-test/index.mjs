@@ -1,3 +1,5 @@
+import {notify} from './notices.mjs'
+import {telegramEvent} from './activity.mjs'
 import {project,validate} from './engine.mjs'
 const encoder=new TextEncoder()
 const hex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
@@ -24,13 +26,14 @@ async function identity(req,env) {
   if(init&&!lab)return await telegram(init,env('SFP_TEST_BOT_ID'))
   throw Error('AUTH')
 }
-async function rpc(principal,cmd,env){
+async function rpc(principal,cmd,env){return database(env,'sfp_test_request',{principal,cmd})}
+async function database(env,method,args){
   const key=JSON.parse(env('SUPABASE_SECRET_KEYS')||'{}').default || env('SUPABASE_SERVICE_ROLE_KEY')
   if(!key)throw Error('UNAVAILABLE')
   const headers={'Content-Type':'application/json',apikey:key}
   if(!key.startsWith('sb_secret_'))headers.Authorization='Bearer '+key
-  const r=await fetch(env('SUPABASE_URL')+'/rest/v1/rpc/sfp_test_request',{
-    method:'POST',headers,body:JSON.stringify({principal,cmd}),redirect:'error',signal:AbortSignal.timeout(9000)})
+  const r=await fetch(env('SUPABASE_URL')+'/rest/v1/rpc/'+method,{
+    method:'POST',headers,body:JSON.stringify(args),redirect:'error',signal:AbortSignal.timeout(9000)})
   if(!r.ok)throw Error('UNAVAILABLE')
   return r.json()
 }
@@ -47,15 +50,31 @@ export async function handle(req,env,db=rpc) {
   }
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers})
   if(req.method!=='POST')return fail('POST_ONLY',405)
+  if(new URL(req.url).pathname.endsWith('/notify')){
+    try{return json(await notify(req,env,args=>database(env,'sfp_test_notices',args)))}
+    catch(e){return e.message==='AUTH'?fail('AUTH',401):fail('UNAVAILABLE',503)}
+  }
+  const hook=new URL(req.url).pathname.endsWith('/telegram')
+  if(hook){
+    const secret=env('SFP_TEST_WEBHOOK_SECRET'), bot=env('SFP_TEST_BOT_ID'), group=env('SFP_TEST_GROUP_ID')
+    if(origin||!secret||secret.length<32||!bot||!group||req.headers.get('x-telegram-bot-api-secret-token')!==secret)return fail('AUTH',401)
+    if(!req.headers.get('content-type')?.startsWith('application/json')||Number(req.headers.get('content-length'))>1000000)return fail('INVALID',400)
+    let event
+    try{event=telegramEvent(await req.json(),bot,group)}catch{return fail('INVALID',400)}
+    if(!event)return json({ok:true})
+    try{await db(event.principal,event.cmd,env);return json({ok:true})}catch{return fail('UNAVAILABLE',503)}
+  }
   let principal,cmd
   try{principal=await identity(req,env)}catch{return fail('AUTH',401)}
   try {
-    if(!req.headers.get('content-type')?.startsWith('application/json')||Number(req.headers.get('content-length'))>100000)return fail('INVALID',400)
+    if(!req.headers.get('content-type')?.startsWith('application/json')||Number(req.headers.get('content-length'))>7100000)return fail('INVALID',400)
     const body=await req.text()
-    if(body.length>80000)return fail('INVALID',400)
-    cmd=validate(JSON.parse(body))
+    if(body.length>7100000)return fail('INVALID',400)
+    const obj=JSON.parse(body)
+    if(body.length>80000&&obj?.action!=='attach')return fail('INVALID',400)
+    cmd=validate(obj)
   } catch {return fail('INVALID',400)}
-  try{return json(project(await db(principal,cmd,env),cmd))}
+  try{return json(project(await db(principal,cmd.action==='preview'?{action:'dashboard',month:cmd.month}:cmd,env),cmd))}
   catch(e){
     const byCode={INVALID:400,DENIED:403,CONFLICT:409,CLOSED:409}
     if(Object.hasOwn(byCode,e.message))return fail(e.message,byCode[e.message])
@@ -63,3 +82,5 @@ export async function handle(req,env,db=rpc) {
   }
 }
 if(typeof Deno!=='undefined')Deno.serve(req=>handle(req,k=>Deno.env.get(k)))
+
+
