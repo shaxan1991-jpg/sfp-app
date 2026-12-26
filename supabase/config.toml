@@ -1,0 +1,3 @@
+# Only this endpoint authenticates Telegram initData or a server-side lab request.
+[functions.sfp-test]
+verify_jwt = false

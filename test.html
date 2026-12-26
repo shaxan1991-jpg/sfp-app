@@ -1,1390 +1,356 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
-  <meta name="sfp-api" content="https://script.google.com/macros/s/AKfycbx59bYQy2E9b6lDpijIIBuD4zBTZKGjh9MwrtgoBwUj1Gb9Cdr4mRFN5kDAYFPxobT5Qw/exec">
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>SFP TEST 2.1 • KPI Pulse</title>
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <style>
-    :root {
-      --bg: #080b12;
-      --bg-card: #111622;
-      --bg-card-2: #171e2e;
-      --border: rgba(255, 255, 255, 0.08);
-      --border-strong: rgba(255, 255, 255, 0.14);
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --dim: #64748b;
-      --iqos: #38bdf8;
-      --iqos-bg: rgba(56, 189, 248, 0.14);
-      --bb: #fb923c;
-      --bb-bg: rgba(251, 146, 60, 0.14);
-      --ok: #10b981;
-      --ok-bg: rgba(16, 185, 129, 0.14);
-      --warn: #f59e0b;
-      --warn-bg: rgba(245, 158, 11, 0.15);
-      --bad: #f43f5e;
-      --bad-bg: rgba(244, 63, 94, 0.15);
-      --accent: #6366f1;
-      --radius: 16px;
-    }
-
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    html, body {
-      margin: 0; padding: 0;
-      background: var(--bg);
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
-      font-size: 14px;
-      line-height: 1.4;
-      font-variant-numeric: tabular-nums;
-      min-height: 100vh;
-    }
-
-    .app {
-      max-width: 560px;
-      margin: 0 auto;
-      padding: 14px 14px calc(28px + env(safe-area-inset-bottom));
-    }
-
-    /* Header */
-    .topbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 14px;
-    }
-    .brand {
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-    .brand-title {
-      font-size: 18px;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      display: flex;
-      align-items: center;
-      gap: 7px;
-    }
-    .pulse-dot {
-      width: 8px; height: 8px; border-radius: 50%;
-      background: var(--ok);
-      box-shadow: 0 0 10px var(--ok);
-      display: inline-block;
-    }
-    .role-badge {
-      font-size: 11px;
-      color: var(--muted);
-      font-weight: 500;
-    }
-    .top-actions {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .month-nav {
-      display: flex;
-      align-items: center;
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      overflow: hidden;
-    }
-    .month-nav button {
-      background: transparent;
-      border: 0;
-      color: var(--text);
-      padding: 7px 10px;
-      font-size: 14px;
-      cursor: pointer;
-    }
-    .month-nav span {
-      font-size: 12px;
-      font-weight: 600;
-      padding: 0 4px;
-      min-width: 68px;
-      text-align: center;
-    }
-    .icon-btn {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      color: var(--text);
-      border-radius: 12px;
-      width: 34px; height: 34px;
-      display: grid; place-items: center;
-      font-size: 15px;
-      cursor: pointer;
-    }
-    .icon-btn:active, .month-nav button:active { opacity: 0.65; }
-
-    /* Pills & Tabs */
-    .controls {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      margin-bottom: 14px;
-    }
-    .seg {
-      display: flex;
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 3px;
-      gap: 3px;
-    }
-    .seg button {
-      flex: 1;
-      border: 0;
-      background: transparent;
-      color: var(--muted);
-      font-size: 12px;
-      font-weight: 600;
-      padding: 7px 8px;
-      border-radius: 9px;
-      cursor: pointer;
-      transition: background 0.15s, color 0.15s;
-    }
-    .seg button.active {
-      background: var(--bg-card-2);
-      color: var(--text);
-      box-shadow: 0 1px 4px rgba(0,0,0,0.35);
-    }
-
-    /* Summary Grid */
-    .summary-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-    .sum-card {
-      background: linear-gradient(180deg, #131927 0%, #0f1420 100%);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 11px 12px;
-    }
-    .sum-label {
-      font-size: 11px;
-      color: var(--muted);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 4px;
-    }
-    .sum-val {
-      font-size: 19px;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-    }
-    .sum-sub {
-      font-size: 11px;
-      color: var(--dim);
-      margin-top: 2px;
-    }
-
-    /* Banners */
-    .alert-banner {
-      background: var(--bad-bg);
-      border: 1px solid rgba(244, 63, 94, 0.35);
-      color: #fecdd3;
-      border-radius: 14px;
-      padding: 10px 12px;
-      font-size: 12px;
-      margin-bottom: 12px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .demo-banner {
-      background: rgba(99, 102, 241, 0.15);
-      border: 1px solid rgba(99, 102, 241, 0.35);
-      color: #c7d2fe;
-      border-radius: 12px;
-      padding: 8px 12px;
-      font-size: 12px;
-      margin-bottom: 12px;
-      text-align: center;
-    }
-
-    /* Employee Card */
-    .cards { display: flex; flex-direction: column; gap: 12px; }
-    .card {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 14px;
-      position: relative;
-      overflow: hidden;
-    }
-    .card-head {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-    .emp-title {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 15px;
-      font-weight: 700;
-    }
-    .status-dot {
-      width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0;
-    }
-    .dot-ok { background: var(--ok); box-shadow: 0 0 8px rgba(16,185,129,0.6); }
-    .dot-warn { background: var(--warn); box-shadow: 0 0 8px rgba(245,158,11,0.6); }
-    .dot-bad { background: var(--bad); box-shadow: 0 0 8px rgba(244,63,94,0.6); }
-    .badges {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 5px;
-      margin-top: 5px;
-    }
-    .badge {
-      font-size: 10px;
-      font-weight: 600;
-      padding: 3px 7px;
-      border-radius: 7px;
-      letter-spacing: 0.01em;
-    }
-    .b-iqos { background: var(--iqos-bg); color: var(--iqos); }
-    .b-bb { background: var(--bb-bg); color: var(--bb); }
-    .b-grade { background: rgba(255,255,255,0.07); color: #e2e8f0; }
-    .b-ok { background: var(--ok-bg); color: #6ee7b7; }
-    .b-warn { background: var(--warn-bg); color: #fcd34d; }
-    .b-bad { background: var(--bad-bg); color: #fda4af; }
-
-    .le-pill {
-      font-size: 12px;
-      font-weight: 700;
-      padding: 4px 8px;
-      border-radius: 9px;
-      white-space: nowrap;
-    }
-
-    /* KPI Bars */
-    .kpi-list {
-      display: flex;
-      flex-direction: column;
-      gap: 9px;
-      margin-bottom: 12px;
-    }
-    .kpi-row-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      font-size: 12px;
-      margin-bottom: 4px;
-    }
-    .kpi-name { color: var(--muted); font-weight: 600; }
-    .kpi-nums { color: var(--text); }
-    .kpi-nums .delta { color: var(--ok); font-weight: 600; margin-right: 4px; font-size: 11px; }
-    .kpi-nums .le { color: var(--dim); font-size: 11px; margin-left: 4px; }
-    .bar-track {
-      height: 6px;
-      background: rgba(255,255,255,0.06);
-      border-radius: 99px;
-      overflow: hidden;
-    }
-    .bar-fill {
-      height: 100%;
-      border-radius: 99px;
-      transition: width 0.35s ease;
-    }
-
-    /* Salary Box */
-    .money-box {
-      background: var(--bg-card-2);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 10px 12px;
-      margin-top: 8px;
-    }
-    .money-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-    }
-    .money-item-label { font-size: 11px; color: var(--muted); }
-    .money-item-val { font-size: 15px; font-weight: 700; margin-top: 2px; }
-    .money-net {
-      margin-top: 9px;
-      padding-top: 9px;
-      border-top: 1px dashed var(--border-strong);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-    }
-
-    /* Official Box */
-    .off-box {
-      background: rgba(56, 189, 248, 0.06);
-      border: 1px solid rgba(56, 189, 248, 0.22);
-      border-radius: 12px;
-      padding: 10px 12px;
-      margin-top: 8px;
-      font-size: 12px;
-    }
-    .off-title {
-      font-weight: 600;
-      color: #bae6fd;
-      margin-bottom: 6px;
-      display: flex;
-      justify-content: space-between;
-    }
-    .diff-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 6px;
-      margin-bottom: 6px;
-    }
-    .diff-chip {
-      background: rgba(0,0,0,0.22);
-      border-radius: 8px;
-      padding: 5px 4px;
-      text-align: center;
-    }
-    .diff-chip .k { font-size: 10px; color: var(--muted); display: block; }
-    .diff-chip .v { font-size: 12px; font-weight: 700; }
-
-    /* Threshold Box */
-    .th-box {
-      background: rgba(255, 255, 255, 0.03);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 10px 12px;
-      margin-top: 8px;
-    }
-    .th-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 12px;
-      font-weight: 600;
-      margin-bottom: 8px;
-    }
-    .th-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 6px;
-    }
-    .th-item {
-      background: rgba(0, 0, 0, 0.25);
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 7px 9px;
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-    .th-item.fail {
-      background: var(--bad-bg);
-      border-color: rgba(244, 63, 94, 0.35);
-    }
-    .th-item.warn {
-      background: var(--warn-bg);
-      border-color: rgba(245, 158, 11, 0.35);
-    }
-    .th-item.ok {
-      border-color: rgba(16, 185, 129, 0.25);
-    }
-    .th-item-top {
-      display: flex;
-      justify-content: space-between;
-      font-size: 11px;
-      color: var(--muted);
-    }
-    .th-item-val { font-size: 14px; font-weight: 700; }
-    .th-item-sub { font-size: 10px; color: #fda4af; }
-    .th-item.warn .th-item-sub { color: #fcd34d; }
-    .th-item.ok .th-item-sub { color: #6ee7b7; }
-
-    /* Admin Action Row */
-    .card-actions {
-      display: flex;
-      gap: 8px;
-      margin-top: 10px;
-      padding-top: 10px;
-      border-top: 1px solid var(--border);
-    }
-    .btn {
-      flex: 1;
-      border: 1px solid var(--border-strong);
-      background: var(--bg-card-2);
-      color: var(--text);
-      border-radius: 10px;
-      padding: 8px 10px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .btn-primary {
-      background: var(--accent);
-      border-color: transparent;
-      color: #fff;
-    }
-    .btn:active { opacity: 0.72; }
-
-    /* Hostess Hero */
-    .hero-card {
-      background: linear-gradient(135deg, #161f35 0%, #101524 60%, #1a1530 100%);
-      border: 1px solid rgba(99, 102, 241, 0.3);
-      border-radius: 18px;
-      padding: 16px;
-      margin-bottom: 12px;
-    }
-    .hero-label { font-size: 12px; color: #cbd5e1; }
-    .hero-money {
-      font-size: 28px;
-      font-weight: 800;
-      letter-spacing: -0.03em;
-      margin: 4px 0 6px;
-    }
-    .hero-sub { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px; }
-
-    /* States */
-    .center-box {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 28px 18px;
-      text-align: center;
-      margin-top: 20px;
-    }
-    .spinner {
-      width: 30px; height: 30px;
-      border: 3px solid rgba(255,255,255,0.12);
-      border-top-color: var(--iqos);
-      border-radius: 50%;
-      margin: 0 auto 12px;
-      animation: spin 0.75s linear infinite;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
-
-    /* Modal Bottom Sheet */
-    .modal-backdrop {
-      position: fixed; inset: 0;
-      background: rgba(0, 0, 0, 0.72);
-      backdrop-filter: blur(4px);
-      display: none;
-      align-items: flex-end;
-      justify-content: center;
-      z-index: 100;
-    }
-    .modal-backdrop.open { display: flex; }
-    .modal {
-      width: 100%;
-      max-width: 560px;
-      background: #121826;
-      border-top: 1px solid var(--border-strong);
-      border-radius: 20px 20px 0 0;
-      padding: 18px 16px calc(22px + env(safe-area-inset-bottom));
-    }
-    .modal-title {
-      font-size: 16px;
-      font-weight: 700;
-      margin-bottom: 4px;
-    }
-    .modal-sub {
-      font-size: 12px;
-      color: var(--muted);
-      margin-bottom: 14px;
-    }
-    .grade-picker {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      margin-bottom: 14px;
-    }
-    .grade-opt {
-      background: var(--bg-card-2);
-      border: 1px solid var(--border-strong);
-      color: var(--text);
-      border-radius: 12px;
-      padding: 12px 6px;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .grade-opt.selected {
-      background: rgba(99, 102, 241, 0.25);
-      border-color: var(--accent);
-      color: #fff;
-    }
-    .form-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin-bottom: 14px;
-    }
-    .field label {
-      display: block;
-      font-size: 11px;
-      color: var(--muted);
-      margin-bottom: 4px;
-    }
-    .field input {
-      width: 100%;
-      background: #0b0f19;
-      border: 1px solid var(--border-strong);
-      border-radius: 10px;
-      color: var(--text);
-      padding: 10px 12px;
-      font-size: 15px;
-      font-weight: 600;
-      outline: none;
-    }
-    .field input:focus { border-color: var(--iqos); }
-    .modal-footer { display: flex; gap: 8px; }
-
-    .toast {
-      position: fixed;
-      left: 50%; bottom: 24px;
-      transform: translateX(-50%) translateY(80px);
-      background: #1e293b;
-      border: 1px solid var(--border-strong);
-      color: #fff;
-      padding: 10px 16px;
-      border-radius: 12px;
-      font-size: 13px;
-      font-weight: 600;
-      opacity: 0;
-      transition: all 0.25s ease;
-      z-index: 200;
-      white-space: nowrap;
-    }
-    .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
-
-    .text-ok { color: #34d399; }
-    .text-warn { color: #fbbf24; }
-    .text-bad { color: #fb7185; }
-    .text-muted { color: var(--muted); }
-  .pair{display:grid;grid-template-columns:84px 1fr minmax(34px,auto);align-items:center;gap:8px;font-size:12px;color:#bccbe1;margin:6px 0}.pair b{text-align:right;color:#eff5ff}.pairtotal{font-size:13px;font-weight:700}.pairfoot{font-size:12px;color:#8de6cb;text-align:right}.pair .bar-track{height:7px}.kpi-list section+section{border-top:1px solid #283347;padding-top:13px}.srcap{padding:0 5px}
-  </style>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f3f6fa"><meta name="referrer" content="no-referrer">
+<title>SFP Samarkand · Тестовая версия</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-.pair{grid-template-columns:63px minmax(16px,1fr) max-content;gap:9px;margin:10px 0;font-variant-numeric:tabular-nums}
-.pair b{font-size:13px}.pair small{display:inline-block;font-size:12px;color:#bfcee4;min-width:38px}
-.pair .bar-track{height:8px}.pairfoot{display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap;color:#aebed6}
-.pairfoot b{font-size:13px}.stamp21{margin:10px 0 16px;padding:9px 0;border-block:1px solid #293345;font:12px/1.7 system-ui;color:#abbcd3}
-.stamp21 div{display:flex;justify-content:space-between;gap:7px;flex-wrap:wrap}.stamp21 b{color:#e1eafc;font-weight:600}
-.sr .gain21{font-size:12px;color:#9fceed}.sr .gain21 td{border:0}
-.sr .gain21 td:first-child{text-align:left}.sr table{table-layout:fixed}.sr td{overflow-wrap:anywhere}
-@media(max-width:360px){.pair{gap:5px;grid-template-columns:57px 1fr max-content}.pair b,.pair small{font-size:11px}}
+:root{color-scheme:light;--bg:#f3f6fa;--ink:#13253d;--muted:#596a81;--bg2:#fff;--line:#dee6ef;--blue:#235bbb;--mint:#007b68;--warm:#ac4618;--soft:#edf3ff;--ok:#dcf5ed;--bad:#fff0e3;--shadow:0 3px 11px #17234a06}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{margin:0;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums}button,input,select,textarea{font:inherit;color:inherit;max-width:100%;min-width:0}
+button,select{cursor:pointer}button{border:0;border-radius:15px;display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--bg2);font-weight:600;min-height:44px;padding:10px 14px;text-align:center}
+button:active{transform:scale(.985)}button:disabled{opacity:.5;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #679fee;outline-offset:2px}
+button svg,svg.icon{width:22px;height:22px;flex:none;vertical-align:middle}
+main{max-width:680px;margin:auto;padding:max(env(safe-area-inset-top),18px) 17px calc(32px + env(safe-area-inset-bottom))}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(1.6rem,5.8vw,2.05rem);letter-spacing:-.04em;line-height:1.15;margin:6px 0 16px}h2{font-size:1.19rem;letter-spacing:-.025em;margin:22px 0 10px}h3{font-size:1.05rem;letter-spacing:-.012em}p{margin:7px 0}small,.sub{color:var(--muted);font-size:.875rem;font-weight:400}strong,b{font-weight:680}b{letter-spacing:-.015em}
+.flex,.row,.brand,.bar,.date{display:flex;align-items:center;gap:10px}.row,.bar,.date{justify-content:space-between}.bar{margin:0 0 20px}.brand{gap:9px;font-size:1rem;letter-spacing:-.025em;font-weight:720}
+.logo{width:36px;height:36px;display:block}.lab{font-size:.79rem;color:var(--blue);background:var(--soft);padding:4px 8px;font-weight:650;border-radius:8px}.iconbtn{padding:8px;min-width:44px;border:1px solid var(--line);border-radius:14px}
+.date{margin:0 0 8px;gap:4px}.date button{font-size:.9rem;border-radius:12px;padding:6px 10px}.date svg{width:17px}.date .sub{font-weight:560}
+.hero{border-radius:25px;overflow:hidden;background:linear-gradient(118deg,#102e50,#143856 58%,#08495a);color:white;padding:22px 20px;position:relative;box-shadow:0 8px 18px #09284a16}
+.hero:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at right top,#12b89b38,transparent 58%);pointer-events:none}.hero>*{position:relative}
+.hero .sub{color:#c5dce8}.hero .title{font-size:.94rem;color:#d6e7f4;font-weight:550}.hero .big,.big{font-size:clamp(1.6rem,7vw,2.1rem);line-height:1.3;letter-spacing:-.04em;font-weight:710;margin:3px 0}
+.hero .big small{color:#cbdfef;font-size:1.1rem;letter-spacing:0;white-space:nowrap}
+.ring{width:104px;flex:none;aspect-ratio:1;position:relative;display:grid;place-items:center}.ring svg{position:absolute;width:100%;height:100%;transform:rotate(-90deg)}
+.ring strong{font-size:1.45rem;letter-spacing:-.045em}
+.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;border-top:1px solid #fff3;padding-top:15px;margin-top:17px}
+.trio>div+div{padding-left:15px;border-left:1px solid #fff3}.trio strong{display:block;font-size:1.13rem}
+.grid,.tiles{display:grid;gap:11px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.tiles button,.card,.item,.note{border-radius:20px;background:var(--bg2);border:1px solid var(--line);box-shadow:var(--shadow)}
+.tiles button{padding:15px;text-align:left;align-items:flex-start;flex-direction:column;justify-content:flex-start;gap:2px;font-size:1.025rem;letter-spacing:-.02em}.tiles small{letter-spacing:0;font-size:.84rem}
+.badge{display:grid;width:41px;height:41px;place-items:center;border-radius:14px;background:var(--soft);color:var(--blue);margin-bottom:10px;flex-shrink:0}
+.badge.mint,.good{background:var(--ok);color:var(--mint)}.badge.amber,.warn{background:var(--bad);color:var(--warm)}.badge.violet{background:#efeafe;color:#6741b6}
+.card{padding:17px;margin:11px 0}.item,.note{width:100%;padding:15px;margin:10px 0;text-align:left;justify-content:flex-start;gap:12px}.item .badge,.note .badge{margin-bottom:0}.fill{flex:1;min-width:0;overflow-wrap:anywhere}.item small,.note small{display:block;margin-top:3px}
+.item .percent{font-size:1.1rem}.note{margin-top:14px}.note:disabled{opacity:1}.hint{padding:13px 15px;border-radius:15px;background:var(--soft);font-size:.93rem;line-height:1.45;margin:12px 0}
+.pill{border-radius:8px;padding:4px 8px;font-size:.82rem;font-weight:650;display:inline-block}
+.primary,.secondary,.submit{display:flex;width:100%;border-radius:15px;min-height:50px;padding:11px;margin:12px 0}.primary,.submit{background:#1554b5;color:white}.secondary{background:var(--soft);color:var(--blue)}
+.seg{display:flex;gap:7px;overflow:auto;scrollbar-width:none;margin:8px -2px 16px;padding:2px}.seg button{font-size:.9rem;flex-shrink:0;min-height:42px;border:1px solid var(--line);padding:9px 13px;white-space:nowrap}
+.seg .on{background:#144377;border-color:#144377;color:white}.sep{height:1px;background:var(--line);margin:14px 0}
+.metric{margin:15px 0}.rail{height:8px;background:var(--line);border-radius:10px;overflow:hidden;margin:7px 0}.rail i{display:block;border-radius:10px;height:100%;background:#169e91}.rail.fore{height:5px;margin-top:-3px}.rail.fore i{background:#7097e1}
+.pos{color:var(--mint)}.neg{color:var(--warm)}.legal{margin:22px 0 6px;text-align:center;font-size:.815rem;color:var(--muted)}
+input:not([type=checkbox],[type=radio]),select,textarea{background:var(--bg2);border:1px solid #b5c2d2;border-radius:12px;width:100%;padding:11px;min-height:46px;line-height:1.25}select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg width='20' height='20' viewBox='0 0 20 20' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M5 8l5 5 5-5' fill='none' stroke='%23728da8' stroke-width='2'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;padding-right:32px}
+label{display:block;color:var(--muted);font-size:.905rem;margin:7px 0}label input,label select,label textarea{margin-top:5px;color:var(--ink);font-size:1rem}
+label.flex{min-height:44px;color:var(--ink);font-size:1rem;margin:4px 0}input:is([type=checkbox],[type=radio]){accent-color:var(--blue);width:21px;height:21px;margin:0;flex:none}
+dialog{padding:20px;border:0;background:var(--bg2);color:var(--ink);border-radius:22px;width:min(360px,92%);box-shadow:var(--shadow)}
+dialog::backdrop{background:#08192a80}dialog h2{margin:0 0 14px}dialog button{display:flex;width:100%;margin:6px 0;justify-content:flex-start}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#112b44;color:white;padding:12px 16px;border-radius:14px;max-width:min(95vw,500px);width:max-content;z-index:4}
+table{border-collapse:collapse;width:100%;font-size:.92rem}td,th{padding:9px 2px;border-bottom:1px solid var(--line);text-align:right}td:first-child,th:first-child{text-align:left}th{font-size:.86rem;color:var(--muted);font-weight:540}.scroll{overflow:auto}summary{cursor:pointer;font-weight:600;padding:8px 0}.answer{justify-content:flex-start;align-items:flex-start;text-align:left;border:1px solid var(--line);width:100%;margin-top:9px;font-weight:500}.answer.on{border-color:var(--blue);color:var(--blue);background:var(--soft)}
+.wrap{overflow-wrap:anywhere;white-space:pre-line}.empty{text-align:center;padding:34px 15px}.smallbtn{font-size:.89rem;color:var(--blue);background:transparent;padding:7px 4px}button:focus-visible{outline-offset:1px}
+@media(max-width:380px){main{padding-inline:12px}.hero{padding:15px}.ring{width:85px}.tiles button{padding:12px}.card{padding:13px}.trio>div+div{padding-left:9px}.brand{gap:6px}.date button{padding:4px 6px}.lab{font-size:.75rem}.hero .big small{font-size:1rem}}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#091523;--bg2:#122338;--ink:#eef4fc;--muted:#b3c2d7;--line:#293e54;--blue:#95c3ff;--soft:#1e3655;--mint:#66dcc6;--ok:#113d3b;--warm:#ffbc94;--bad:#462d25}.seg .on{background:#2463ac}}
 </style></head>
-<body>
-  <div class="app">
-    <div class="topbar">
-      <div class="brand">
-        <div class="brand-title"><span class="pulse-dot"></span>SFP Samarkand</div>
-        <div class="role-badge" id="roleBadge">Загрузка...</div>
-      </div>
-      <div class="top-actions">
-        <div class="month-nav">
-          <button id="prevMonth" aria-label="Предыдущий месяц">‹</button>
-          <span id="monthLabel">----</span>
-          <button id="nextMonth" aria-label="Следующий месяц">›</button>
-        </div>
-        <button class="icon-btn" id="refreshBtn" title="Обновить">↻</button>
-      </div>
-    </div>
-
-    <div id="demoBanner" class="demo-banner" style="display:none">
-      Демо-режим (пример данных). Для живых цифр откройте панель внутри Telegram-бота.
-    </div>
-
-    <div id="controlsWrap" class="controls" style="display:none">
-      <div class="seg" id="teamFilter">
-        <button data-team="ALL" class="active">Все</button>
-        <button data-team="IQOS">🔷 IQOS</button>
-        <button data-team="B&B">🔶 B&amp;B</button>
-      </div>
-      <div class="seg" id="viewTabs">
-        <button data-tab="kpi" class="active">📊 KPI и ЗП</button>
-        <button data-tab="risk">⚠️ Трешхолды / YAP</button>
-      </div>
-    </div>
-
-    <div id="content">
-      <div class="center-box">
-        <div class="spinner"></div>
-        <div>Подключаемся к Google Таблице...</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal: Grade -->
-  <div class="modal-backdrop" id="gradeModal">
-    <div class="modal">
-      <div class="modal-title" id="gmTitle">Сменить грейд</div>
-      <div class="modal-sub" id="gmSub">Изменение сразу обновит расчёт ЗП в таблице</div>
-      <div class="grade-picker" id="gmOptions"></div>
-      <div class="modal-footer">
-        <button class="btn" onclick="closeModals()">Отмена</button>
-        <button class="btn btn-primary" id="gmSave">Сохранить</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal: Thresholds -->
-  <div class="modal-backdrop" id="threshModal">
-    <div class="modal">
-      <div class="modal-title" id="tmTitle">Трешхолды и YAP</div>
-      <div class="modal-sub">Оставьте поле пустым, если данных пока нет</div>
-      <div class="form-grid">
-        <div class="field">
-          <label>GT % (норма ≥ 80%)</label>
-          <input type="number" step="0.1" id="inpGt" placeholder="напр. 91" />
-        </div>
-        <div class="field">
-          <label>TG бот % (норма ≥ 30%)</label>
-          <input type="number" step="0.1" id="inpTg" placeholder="напр. 34" />
-        </div>
-        <div class="field">
-          <label>Обзвон % (норма ≥ 50%)</label>
-          <input type="number" step="0.1" id="inpCall" placeholder="напр. 55" />
-        </div>
-        <div class="field">
-          <label>YAP кейсы (допуск ≤ 2)</label>
-          <input type="number" step="1" min="0" id="inpYap" placeholder="0" />
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button class="btn" onclick="closeModals()">Отмена</button>
-        <button class="btn btn-primary" id="tmSave">Сохранить</button>
-      </div>
-    </div>
-  </div>
-
-  <div class="toast" id="toast"></div>
-
-  <script>
-    // Укажите адрес тестового развертывания /exec
-    // При желании можно также вписать /exec ссылку напрямую вместо пустой строки ниже
-    const DEFAULT_API_URL = document.querySelector('meta[name="sfp-api"]').content.trim();
-
-    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-    if (tg) {
-      tg.ready();
-      tg.expand();
-      try {
-        tg.setHeaderColor('#080b12');
-        tg.setBackgroundColor('#080b12');
-      } catch (e) {}
-    }
-
-    const urlParams = new URLSearchParams(window.location.search);
-    const API_URL = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(DEFAULT_API_URL) ? DEFAULT_API_URL : '';
-
-    const state = {
-      month: getCurrentMonth(),
-      team: 'ALL',
-      tab: 'kpi',
-      data: null,
-      demo: false,
-      editEmpId: null,
-      editGrade: null
-    };
-
-    const MONTH_NAMES = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
-
-    function getCurrentMonth() {
-      const d = new Date();
-      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-    }
-
-    function shiftMonth(ym, delta) {
-      const [y, m] = ym.split('-').map(Number);
-      const d = new Date(y, m - 1 + delta, 1);
-      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-    }
-
-    function fmtMonth(ym) {
-      const [y, m] = ym.split('-').map(Number);
-      return MONTH_NAMES[(m || 1) - 1] + ' ' + y;
-    }
-
-    function fmtSum(n) {
-      if (n === null || n === undefined) return '—';
-      return Math.round(Number(n)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-    }
-
-    function fmtSign(n) {
-      const num = Number(n || 0);
-      return (num > 0 ? '+' : '') + fmtSum(num);
-    }
-
-    function fmtRuDate(iso) {
-      if (!iso || iso.length < 10) return iso || '';
-      return iso.slice(8, 10) + '.' + iso.slice(5, 7);
-    }
-
-    function pct(a, b) {
-      return b > 0 ? Math.round((Number(a || 0) / Number(b)) * 100) : 0;
-    }
-
-    function esc(s) {
-      return String(s == null ? '' : s)
-        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    }
-
-    function haptic(type) {
-      try {
-        if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred(type || 'light');
-      } catch (e) {}
-    }
-
-    function showToast(msg) {
-      const el = document.getElementById('toast');
-      el.textContent = msg;
-      el.classList.add('show');
-      setTimeout(() => el.classList.remove('show'), 2400);
-    }
-
-    function updateMonthUI() {
-      document.getElementById('monthLabel').textContent = fmtMonth(state.month);
-    }
-
-    async function apiRequest(paramsObj) {
-      const qs = new URLSearchParams(paramsObj);
-      if (tg && tg.initData) qs.set('initData', tg.initData);
-      const sep = API_URL.includes('?') ? '&' : '?';
-      const res = await fetch(API_URL + sep + qs.toString(), { method: 'GET', redirect: 'follow' });
-      return await res.json();
-    }
-
-    async function loadData() {
-      updateMonthUI();
-      if (state.demo) {
-        renderApp();
-        return;
-      }
-
-      const content = document.getElementById('content');
-      if (!API_URL) {
-        document.getElementById('roleBadge').textContent = 'Не подключён API';
-        content.innerHTML =
-          '<div class="center-box">' +
-            '<div style="font-size:28px;margin-bottom:8px">🔌</div>' +
-            '<div style="font-weight:700;margin-bottom:6px">Не указана ссылка на скрипт</div>' +
-            '<div class="text-muted" style="font-size:12px;margin-bottom:14px">Проверьте адрес тестового сервера в строке 4.</div>' +
-            '<button class="btn btn-primary" onclick="startDemo()">Посмотреть демо-интерфейс</button>' +
-          '</div>';
-        return;
-      }
-
-      if (!tg || !tg.initData) {
-        document.getElementById('roleBadge').textContent = 'Открыто вне Telegram';
-        content.innerHTML =
-          '<div class="center-box">' +
-            '<div style="font-size:28px;margin-bottom:8px">🔒</div>' +
-            '<div style="font-weight:700;margin-bottom:6px">Откройте внутри Telegram</div>' +
-            '<div class="text-muted" style="font-size:12px;margin-bottom:14px">Для безопасности данные KPI и ЗП доступны только через кнопку внутри бота <b>SFP Samarkand Assistant</b>.</div>' +
-            '<button class="btn btn-primary" onclick="startDemo()">Открыть демо-просмотр</button>' +
-          '</div>';
-        return;
-      }
-
-      content.innerHTML = '<div class="center-box"><div class="spinner"></div><div>Загружаем данные за ' + esc(fmtMonth(state.month)) + '...</div></div>';
-
-      try {
-        const res = await apiRequest({ action: 'dashboard', month: state.month });
-        if (!res || !res.ok) {
-          throw new Error((res && res.error) || 'Нет ответа от сервера');
-        }
-        res.loadedAt=new Intl.DateTimeFormat('ru-RU',{timeZone:'Asia/Tashkent',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date());
-        state.data = res;
-        renderApp();
-      } catch (err) {
-        document.getElementById('roleBadge').textContent = 'Ошибка загрузки';
-        content.innerHTML =
-          '<div class="center-box">' +
-            '<div style="font-size:26px;margin-bottom:8px">⚠️</div>' +
-            '<div style="font-weight:700;margin-bottom:6px">Не удалось загрузить данные</div>' +
-            '<div class="text-muted" style="font-size:12px;margin-bottom:14px">' + esc(err.message || err) + '</div>' +
-            '<button class="btn btn-primary" onclick="loadData()">Повторить</button>' +
-          '</div>';
-      }
-    }
-
-    function renderApp() {
-      const d = state.data;
-      if (!d) return;
-
-      document.getElementById('demoBanner').style.display = state.demo ? 'block' : 'none';
-
-      const roleText =
-        d.role === 'ADMIN' ? '👑 Координатор • День ' + d.effDay + ' из ' + d.daysInMonth :
-        d.role === 'OBSERVER' ? '👁 Наблюдатель • День ' + d.effDay + ' из ' + d.daysInMonth :
-        '👤 Личный кабинет • День ' + d.effDay + ' из ' + d.daysInMonth;
-      document.getElementById('roleBadge').textContent = roleText;
-
-      const isMulti = (d.role === 'ADMIN' || d.role === 'OBSERVER');
-      document.getElementById('controlsWrap').style.display = isMulti ? 'flex' : 'none';
-
-      if (d.role === 'HOSTESS') {
-        renderHostessView(d);
-      } else {
-        renderTeamView(d);
-      }
-    }
-
-    function renderHostessView(d) {
-      const content = document.getElementById('content');
-      const m = d.list && d.list[0];
-      if (!m) {
-        content.innerHTML = '<div class="center-box">Отчётов за ' + esc(fmtMonth(state.month)) + ' пока нет.</div>';
-        return;
-      }
-
-      content.innerHTML = renderEmployeeCard(m,d.showSal,false,false);
-    }
-
-    function renderTeamView(d) {
-      const content = document.getElementById('content');
-      const all = d.list || [];
-      const filtered = state.team === 'ALL' ? all : all.filter(x => x.emp.team === state.team);
-
-      // Totals
-      const tot = { ecc: 0, pEcc: 0, leEcc: 0, meet: 0, pMeet: 0, ea: 0, pEa: 0, h: 0, pH: 0, coordYap: 0, riskStaff: 0 };
-      filtered.forEach(m => {
-        tot.ecc += m.cum.ecc; tot.pEcc += m.emp.planEcc; tot.leEcc += m.le.ecc;
-        tot.meet += m.cum.meet; tot.pMeet += m.emp.planMeet;
-        tot.ea += m.cum.ea; tot.pEa += m.emp.planEa;
-        tot.h += m.cum.h; tot.pH += m.emp.planH;
-        if (m.penLe) {
-          tot.coordYap += Number(m.penLe.coordYapFine || 0);
-          if (m.penLe.penaltyPct > 0 || m.penLe.yapCount > 2) tot.riskStaff++;
-        }
-      });
-
-      const eccLePct = pct(tot.leEcc, tot.pEcc);
-      const eccColor = eccLePct >= 100 ? 'text-ok' : (eccLePct >= 80 ? 'text-warn' : 'text-bad');
-
-      let html = '';
-      if (d.role === 'ADMIN' && tot.coordYap > 0) {
-        html +=
-          '<div class="alert-banner">' +
-            '<span>🚨 Риск штрафа координатора по YAP (≥3 кейсов)</span>' +
-            '<b>-' + fmtSum(tot.coordYap) + ' сум</b>' +
-          '</div>';
-      }
-
-      html +=
-        '<div class="summary-grid">' +
-          '<div class="sum-card">' +
-            '<div class="sum-label"><span>ECC факт / план</span><span class="' + eccColor + '" style="font-weight:700">LE ' + eccLePct + '%</span></div>' +
-            '<div class="sum-val">' + fmtSum(tot.ecc) + ' <span style="font-size:12px;color:var(--dim);font-weight:500">/ ' + fmtSum(tot.pEcc) + '</span></div>' +
-            '<div class="sum-sub">Прогноз: ' + fmtSum(tot.leEcc) + ' • Сотр.: ' + filtered.length + '</div>' +
-          '</div>' +
-          '<div class="sum-card">' +
-            '<div class="sum-label"><span>Meet / EA / Часы</span></div>' +
-            '<div class="sum-val" style="font-size:15px;margin-top:4px">M ' + tot.meet + '/' + tot.pMeet + ' • EA ' + tot.ea + '/' + tot.pEa + '</div>' +
-            '<div class="sum-sub">Часы: ' + tot.h + ' / ' + tot.pH + (tot.riskStaff ? ' • 🔴 Риск: ' + tot.riskStaff : '') + '</div>' +
-          '</div>' +
-        '</div>';
-
-      if (!filtered.length) {
-        html += '<div class="center-box text-muted">Нет сотрудников в выбранном фильтре.</div>';
-        content.innerHTML = html;
-        return;
-      }
-
-      const sorted = filtered.slice().sort((a, b) => {
-        if (state.tab === 'risk') {
-          const fa = a.penLe ? (a.penLe.penaltyPct * 100000 + (a.penLe.yapFine || 0)) : -1;
-          const fb = b.penLe ? (b.penLe.penaltyPct * 100000 + (b.penLe.yapFine || 0)) : -1;
-          return fb - fa;
-        }
-        return pct(b.le.ecc, b.emp.planEcc) - pct(a.le.ecc, a.emp.planEcc);
-      });
-
-      html += '<div class="cards">';
-      sorted.forEach(m => {
-        html += renderEmployeeCard(m, d.showSal, d.role === 'ADMIN', state.tab === 'risk');
-      });
-      html += '</div>';
-      content.innerHTML = html;
-    }
-
-    function short21(s){
-      return s ? esc(s.slice(8,10)+'.'+s.slice(5,7)+(s.length>10?' · '+s.slice(11,16):'')) : '—';
-    }
-    function le21(val,plan){
-      const percent=pct(val,plan);
-      const shade=plan>0?(percent>=100?'ok':percent>=80?'warn':'bad'):'muted';
-      return '<b class="text-'+shade+'">LE '+Number(val).toLocaleString('ru-RU')+(plan>0?' ('+percent+'%)':'')+'</b>';
-    }
-    function renderEmployeeCard(m, showSal, isAdmin, focusRisk) {
-      const e = m.emp;
-      const pEcc = pct(m.le.ecc, e.planEcc);
-      const dotCls = !(e.planEcc>0)?'':pEcc >= 100 ? 'dot-ok' : (pEcc >= 80 ? 'dot-warn' : 'dot-bad');
-      const pillCls = !(e.planEcc>0)?'b-grade':pEcc >= 100 ? 'b-ok' : (pEcc >= 80 ? 'b-warn' : 'b-bad');
-      const teamCls = e.team === 'IQOS' ? 'b-iqos' : 'b-bb';
-
-      let html = '<div class="card">';
-      html +=
-        '<div class="card-head">' +
-          '<div>' +
-            '<div class="emp-title"><span class="status-dot ' + dotCls + '"></span>' + esc(e.name) + '</div>' +
-            '<div class="badges">' +
-              '<span class="badge ' + teamCls + '">' + esc(e.team) + '</span>' +
-              '<span class="badge b-grade">' + esc(m.grade) + '</span>' +
-              (m.salLe && m.salLe.bonus > 0 ? '<span class="badge b-ok">+Бонус</span>' : '') +
-              (m.salLe && m.salLe.uncappedEa ? '<span class="badge b-ok">EA ∞</span>' : '') +
-            '</div>' +
-          '</div>' +
-          '<div class="le-pill ' + pillCls + '">' + (e.planEcc>0?'LE ECC '+pEcc+'%':'Нет плана ECC') + '</div>' +
-        '</div>';
-
-      if(!focusRisk){
-        const tgDate=m.lastTg===undefined?'Нет данных сервера':m.lastTg?short21(m.lastTg):'Нет записи за месяц';
-        html+='<div class="stamp21"><div>Официальный срез <b>'+short21(m.cut)+'</b></div><div>Последний отчёт ТГ <b>'+tgDate+'</b></div></div>';
-      }
-      if (!focusRisk && m.duo) {
-        const f=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:2});
-        html+='<div class="kpi-list">';
-        for(const [key,title,target] of [['ecc','ECC',e.planEcc],['meet','Meet',e.planMeet],['ea','EA',e.planEa],['h','Часы',e.planH]]){
-          const a=m.official.cum[key],b=m.cum[key];
-          const row=(label,value,color)=>`<div class="pair"><span>${label}</span><div class="bar-track"><div class="bar-fill" style="background:${color};width:${target>0?Math.min(100,100*value/target):0}%"></div></div><b>${f(value)} <small>${target>0?pct(value,target)+'%':'—'}</small></b></div>`;
-          html+=`<section><div class="kpi-row-top"><b>${title}</b><span class="pairtotal">${target>0?'План '+f(target):'Нет плана'}</span></div>${row('Офиц.',a,'#869fff')}${row('Итого',b,'#46d9b3')}<div class="pairfoot"><span>После среза +${f(m.after[key])}</span>${le21(m.le[key],target)}</div></section>`;
-        }
-        html+='</div>';
-      } else if (!focusRisk) {
-        html += '<div class="kpi-list">';
-        html += renderKpiBar('ECC', m.day.ecc, m.cum.ecc, e.planEcc, m.le.ecc, '#38bdf8');
-        html += renderKpiBar('Meet', m.day.meet, m.cum.meet, e.planMeet, m.le.meet, '#818cf8');
-        html += renderKpiBar('EA', m.day.ea, m.cum.ea, e.planEa, m.le.ea, '#a78bfa');
-        html += renderKpiBar('Часы', m.day.h, m.cum.h, e.planH, m.le.h, '#34d399');
-        html += '</div>';
-      }
-
-      if(showSal) html+='<div class="srcap">'+(m.salLe?'ЗП по официальным KPI на '+esc(m.cut.slice(8)+'.'+m.cut.slice(5,7))+' · сум':'ЗП появится после официального среза')+'</div>';
-      if (showSal && m.salLe) {
-        const hasPen = m.penLe && (m.penLe.totalFine > 0 || m.penLe.penaltyPct > 0);
-        html +=
-          '<div class="money-box">' +
-            '<div class="money-grid">' +
-              '<div><div class="money-item-label">ЗП по срезу</div><div class="money-item-val">' + fmtSum(m.salNow.total) + '</div></div>' +
-              '<div><div class="money-item-label">Прогноз LE (до штрафов)</div><div class="money-item-val">' + fmtSum(m.salLe.total) + '</div></div>' +
-            '</div>' +
-            (hasPen ? (
-              '<div class="money-net">' +
-                '<span class="text-bad" style="font-size:12px;font-weight:600">' + (m.penLe.penaltyPct?'Штраф −'+m.penLe.penaltyPct+'% ':'') + (m.penLe.yapFine > 0 ? 'YAP −' + fmtSum(m.penLe.yapFine) : '') + '</span>' +
-                '<span style="font-size:14px;font-weight:800">На руки: ' + fmtSum(m.penLe.netSalary) + '</span>' +
-              '</div>'
-            ) : '') +
-          '</div>';
-      }
-
-      if (m.offCalc && !focusRisk) {
-        const o = m.offCalc;
-        const salDiff = (o.salOffLe && o.salTgCutLe) ? (o.salOffLe.total - o.salTgCutLe.total) : 0;
-        const diffCls = (v) => v < 0 ? 'text-bad' : (v > 0 ? 'text-ok' : 'text-muted');
-        html +=
-          '<div class="off-box">' +
-            '<div class="off-title"><span>📑 Офиц. сверка на ' + esc(fmtRuDate(o.cutoff)) + '</span><span>Офиц. − ТГ</span></div>' +
-            '<div class="diff-grid">' +
-              '<div class="diff-chip"><span class="k">ECC</span><span class="v ' + diffCls(o.diff.ecc) + '">' + fmtSign(o.diff.ecc) + '</span></div>' +
-              '<div class="diff-chip"><span class="k">Meet</span><span class="v ' + diffCls(o.diff.meet) + '">' + fmtSign(o.diff.meet) + '</span></div>' +
-              '<div class="diff-chip"><span class="k">EA</span><span class="v ' + diffCls(o.diff.ea) + '">' + fmtSign(o.diff.ea) + '</span></div>' +
-              '<div class="diff-chip"><span class="k">Часы</span><span class="v ' + diffCls(o.diff.h) + '">' + fmtSign(o.diff.h) + '</span></div>' +
-            '</div>' +
-            (showSal && o.salOffLe ? (
-              '<div style="display:flex;justify-content:space-between;align-items:center">' +
-                '<span class="text-muted">Офиц. прогноз ЗП (LE):</span>' +
-                '<b>' + fmtSum(o.salOffLe.total) + ' сум <span class="' + diffCls(salDiff) + '">(' + fmtSign(salDiff) + ')</span></b>' +
-              '</div>'
-            ) : '') +
-          '</div>';
-      }
-
-      if (m.penLe || focusRisk) {
-        html += renderThresholdBox(m, showSal, isAdmin);
-      }
-
-      if (isAdmin) {
-        html +=
-          '<div class="card-actions">' +
-            '<button class="btn" onclick="openGradeModal(\'' + esc(e.id) + '\')">🎖 Грейд</button>' +
-            '<button class="btn" onclick="openThreshModal(\'' + esc(e.id) + '\')">⚠️ Трешхолды / YAP</button>' +
-          '</div>';
-      }
-
-      html += '</div>';
-      return html;
-    }
-
-    function renderKpiBar(name, dayVal, cumVal, planVal, leVal, color) {
-      const pFact = Math.min(100, pct(cumVal, planVal));
-      const pLe = pct(leVal, planVal);
-      const fillCol = color;
-      return (
-        '<div>' +
-          '<div class="kpi-row-top">' +
-            '<span class="kpi-name">' + name + '</span>' +
-            '<span class="kpi-nums">' +
-              (Number(dayVal) > 0 ? '<span class="delta">+' + dayVal + '</span>' : '') +
-              '<b>' + cumVal + '</b> / ' + planVal +
-              le21(leVal,planVal) +
-            '</span>' +
-          '</div>' +
-          '<div class="bar-track"><div class="bar-fill" style="width:' + pFact + '%;background:' + fillCol + '"></div></div>' +
-        '</div>'
-      );
-    }
-
-    function renderThresholdBox(m, showSal, isAdmin) {
-      const p = m.penLe;
-      if (!p) {
-        return '<div class="th-box"><div class="text-muted" style="font-size:12px">⚪ Трешхолды и YAP за этот месяц ещё не внесены.</div></div>';
-      }
-
-      const item = (label, norm, val, isFail, fine) => {
-        const cls = val === null ? '' : (isFail ? 'fail' : 'ok');
-        const sub = val === null ? 'нет данных' : (isFail ? ('Риск -10%' + (showSal && fine ? ' (-' + fmtSum(fine) + ')' : '')) : 'В норме (0%)');
-        return (
-          '<div class="th-item ' + cls + '">' +
-            '<div class="th-item-top"><span>' + label + '</span><span>≥ ' + norm + '%</span></div>' +
-            '<div class="th-item-val">' + (val === null ? '—' : val + '%') + '</div>' +
-            '<div class="th-item-sub">' + sub + '</div>' +
-          '</div>'
-        );
-      };
-
-      const yapVal = p.yapCount;
-      let yapCls = '', yapSub = 'нет данных';
-      if (yapVal !== null) {
-        if (yapVal === 0) { yapCls = 'ok'; yapSub = 'В норме'; }
-        else if (yapVal <= 2) { yapCls = 'warn'; yapSub = yapVal === 2 ? 'Достигнут лимит' : 'Остался запас 1 кейс'; }
-        else { yapCls = 'fail'; yapSub = !p.yapFine?'Выше лимита':'Штраф -' + fmtSum(p.yapFine) + ' сум'; }
-      }
-
-      const risk=[p.penaltyPct?'−'+p.penaltyPct+'%':'',p.yapFine?'YAP −'+fmtSum(p.yapFine):yapVal>2?'Риск YAP':''].filter(Boolean).join(' · ');
-      const summaryTxt=risk?'<span class="text-bad">'+risk+'</span>':'';
-      return (
-        '<div class="th-box">' +
-          '<div class="th-head"><span>⚠️ Трешхолды и YAP' + (p.raw.updatedAt ? ' <span class="text-muted" style="font-weight:400">(' + esc(p.raw.updatedAt) + ')</span>' : '') + '</span>' + summaryTxt + '</div>' +
-          '<div class="th-grid">' +
-            item('GT', 80, p.raw.gt, p.gtFail, p.gtFine) +
-            item('TG бот', 30, p.raw.tg, p.tgFail, p.tgFine) +
-            item('Обзвон', 50, p.raw.call, p.callFail, p.callFine) +
-            '<div class="th-item ' + yapCls + '">' +
-              '<div class="th-item-top"><span>YAP (нет 21)</span><span>≤ 2</span></div>' +
-              '<div class="th-item-val">' + (yapVal === null ? '—' : yapVal) + '</div>' +
-              '<div class="th-item-sub">' + yapSub + '</div>' +
-            '</div>' +
-          '</div>' +
-          (isAdmin && p.coordYapFine > 0 ? '<div class="text-bad" style="font-size:11px;margin-top:7px;font-weight:600">🚨 Риск штрафа координатора за этого сотрудника: -' + fmtSum(p.coordYapFine) + ' сум</div>' : '') +
-        '</div>'
-      );
-    }
-
-    // === Modals (Admin Only) ===
-    function openGradeModal(empId) {
-      haptic('light');
-      const m = (state.data.list || []).find(x => x.emp.id === empId);
-      if (!m) return;
-      state.editEmpId = empId;
-      state.editGrade = m.grade;
-      document.getElementById('gmTitle').textContent = m.emp.name;
-      const grades = ['Базовый', 'Уверенный', 'Мастер'];
-      document.getElementById('gmOptions').innerHTML = grades.map(g =>
-        '<button class="grade-opt ' + (g === m.grade ? 'selected' : '') + '" onclick="pickGrade(\'' + g + '\', this)">' + g + '</button>'
-      ).join('');
-      document.getElementById('gradeModal').classList.add('open');
-    }
-
-    function pickGrade(g, btn) {
-      haptic('light');
-      state.editGrade = g;
-      document.querySelectorAll('.grade-opt').forEach(b => b.classList.remove('selected'));
-      btn.classList.add('selected');
-    }
-
-    document.getElementById('gmSave').addEventListener('click', async () => {
-      if (!state.editEmpId || !state.editGrade) return;
-      if (state.demo) {
-        const m = state.data.list.find(x => x.emp.id === state.editEmpId);
-        if (m) m.grade = state.editGrade;
-        closeModals(); renderApp(); showToast('Грейд обновлён (демо)');
-        return;
-      }
-      const btn = document.getElementById('gmSave');
-      btn.disabled = true; btn.textContent = 'Сохраняю...';
-      try {
-        const res = await apiRequest({ action: 'setGrade', empId: state.editEmpId, grade: state.editGrade });
-        if (!res.ok) throw new Error(res.error || 'Ошибка');
-        closeModals();
-        showToast('✅ Грейд сохранён');
-        await loadData();
-      } catch (e) {
-        showToast('⚠️ ' + e.message);
-      } finally {
-        btn.disabled = false; btn.textContent = 'Сохранить';
-      }
-    });
-
-    function openThreshModal(empId) {
-      haptic('light');
-      const m = (state.data.list || []).find(x => x.emp.id === empId);
-      if (!m) return;
-      state.editEmpId = empId;
-      document.getElementById('tmTitle').textContent = 'Трешхолды: ' + m.emp.name;
-      const th = m.th || {};
-      document.getElementById('inpGt').value   = th.gt   != null ? th.gt   : '';
-      document.getElementById('inpTg').value   = th.tg   != null ? th.tg   : '';
-      document.getElementById('inpCall').value = th.call != null ? th.call : '';
-      document.getElementById('inpYap').value  = th.yap  != null ? th.yap  : '';
-      document.getElementById('threshModal').classList.add('open');
-    }
-
-    document.getElementById('tmSave').addEventListener('click', async () => {
-      if (!state.editEmpId) return;
-      const gt = document.getElementById('inpGt').value.trim();
-      const tgVal = document.getElementById('inpTg').value.trim();
-      const call = document.getElementById('inpCall').value.trim();
-      const yap = document.getElementById('inpYap').value.trim();
-
-      if (state.demo) {
-        closeModals(); showToast('В демо-режиме сохранение отключено');
-        return;
-      }
-      const btn = document.getElementById('tmSave');
-      btn.disabled = true; btn.textContent = 'Сохраняю...';
-      try {
-        const res = await apiRequest({
-          action: 'setThresh',
-          empId: state.editEmpId,
-          month: state.month,
-          gt: gt, tg: tgVal, call: call, yap: yap
-        });
-        if (!res.ok) throw new Error(res.error || 'Ошибка');
-        closeModals();
-        showToast('✅ Трешхолды и YAP обновлены');
-        await loadData();
-      } catch (e) {
-        showToast('⚠️ ' + e.message);
-      } finally {
-        btn.disabled = false; btn.textContent = 'Сохранить';
-      }
-    });
-
-    function closeModals() {
-      document.getElementById('gradeModal').classList.remove('open');
-      document.getElementById('threshModal').classList.remove('open');
-    }
-
-    document.querySelectorAll('.modal-backdrop').forEach(el => {
-      el.addEventListener('click', (e) => { if (e.target === el) closeModals(); });
-    });
-
-    // === Navigation Events ===
-    document.getElementById('prevMonth').addEventListener('click', () => {
-      haptic('light');
-      state.month = shiftMonth(state.month, -1);
-      loadData();
-    });
-    document.getElementById('nextMonth').addEventListener('click', () => {
-      haptic('light');
-      state.month = shiftMonth(state.month, 1);
-      loadData();
-    });
-    document.getElementById('refreshBtn').addEventListener('click', () => {
-      haptic('medium');
-      loadData();
-    });
-    document.querySelectorAll('#teamFilter button').forEach(b => {
-      b.addEventListener('click', () => {
-        haptic('light');
-        state.team = b.dataset.team;
-        document.querySelectorAll('#teamFilter button').forEach(x => x.classList.remove('active'));
-        b.classList.add('active');
-        renderApp();
-      });
-    });
-    document.querySelectorAll('#viewTabs button').forEach(b => {
-      b.addEventListener('click', () => {
-        haptic('light');
-        state.tab = b.dataset.tab;
-        document.querySelectorAll('#viewTabs button').forEach(x => x.classList.remove('active'));
-        b.classList.add('active');
-        renderApp();
-      });
-    });
-
-    // === Demo Mode for browser preview ===
-    function startDemo(role='HOSTESS'){
-      state.demo=true;state.team='ALL';state.tab='kpi';
-      document.querySelectorAll('#teamFilter button,#viewTabs button').forEach(b=>b.classList.toggle('active',b.dataset.team==='ALL'||b.dataset.tab==='kpi'));
-      state.month='2026-12';updateMonthUI();
-      for(const id of ['prevMonth','nextMonth'])document.getElementById(id).disabled=true;
-      const banner=document.getElementById('demoBanner');
-      banner.innerHTML='Демо · 26 декабря · условные данные<br>'+['Сотрудник','Координатор','Наблюдатель'].map((t,i)=>`<button class="btn" onclick="startDemo('${['HOSTESS','ADMIN','OBSERVER'][i]}')">${t}</button>`).join(' ');
-      const obj=(ecc,meet,ea,h)=>({ecc,meet,ea,h});
-      const raw={gt:92,tg:32,call:56,yap:3,updatedAt:'25.12'};
-      const penLe={raw,penaltyPct:0,yapCount:3,yapFine:500000,totalFine:500000,netSalary:4925000,coordYapFine:350000};
-      const day=obj(8,2,1,2),zero=obj(0,0,0,0);
-      const official={cum:obj(272,49,13,102),le:obj(337,61,16.1,126),day:zero,salNow:{total:4550000},salLe:{total:5425000},penLe};
-      const group={cum:obj(278,52,14,104),le:obj(331,62,16.7,124),day};
-      const x={emp:{id:'D1',name:'Дилноза',team:'B&B',planEcc:350,planMeet:60,planEa:18,planH:126},grade:'Базовый',day,cum:obj(280,51,14,104),le:obj(334,61,16.7,124),cut:'2026-12-25',official,group,after:day,before:obj(270,50,13,102),delta:obj(2,-1,0,0),count:21,nBefore:20,th:raw,penLe};
-      x.lastTg='2026-12-26 18:32';
-      x.history=[
-        {date:'2026-12-25',updatedAt:'2026-12-26 09:10:00',version:2,...official.cum},
-        {date:'2026-12-25',updatedAt:'2026-12-25 23:58:00',version:1,...obj(267,48,13,102)},
-        {date:'2026-12-22',updatedAt:'2026-12-23 08:30:00',version:1,...obj(236,41,11,90)}];
-      const y={...x,lastTg:null,history:[],emp:{...x.emp,id:'D2',name:'Малика',team:'IQOS'},cut:null,official:null,penLe:null,th:null,...group};
-      state.data={loadedAt:"26.12, 18:35:00",reportsVersion:2,role,showSal:role!=='OBSERVER',month:state.month,effDay:26,daysInMonth:31,list:role==='HOSTESS'?[x]:[x,y]};
-      renderApp();
-    }
-
-(function(){
-  const base=renderApp,card=renderEmployeeCard;
-  let mode='current';
-  const keys=['ecc','meet','ea','h'],labels=['ECC','Meet','EA','Часы'];
-  const fmt=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:2});
-  const ru=s=>s.slice(8)+'.'+s.slice(5,7);
-  const banner=document.createElement('div'),body=document.getElementById('content');
-  body.before(banner);
-  const style=document.createElement('style');
-  style.textContent='.sr{background:#111723;border:1px solid #293347;border-radius:16px;padding:13px;margin:10px 0;color:#edf3ff;font:14px/1.45 system-ui}.srnav{display:grid;grid-template-columns:1fr 1fr;gap:5px}.srnav button:last-child:nth-child(odd){grid-column:1/-1}.sr button{font:600 14px system-ui;border:0;border-radius:10px;background:#1d2638;color:#c7d6ef;padding:11px 2px}.sr button[aria-pressed=true]{background:#a9ddff;color:#0b253c}.sr p,.srcap{font:13px/1.5 system-ui;color:#abbed7;margin:9px 0}.sr table{width:100%;font-size:13px;font-variant-numeric:tabular-nums;border-collapse:collapse}.sr td,.sr th{padding:8px 2px;text-align:right;border-bottom:1px solid #263247}.sr th{color:#a9bad2;font-weight:500}.sr tr>*:first-child{text-align:left}.sr .warn{color:#ffc479}.sr strong{font-size:16px}.sr .pos{color:#60e6bf}.sr .neg{color:#ff97a9}';
-  document.head.append(style);
-
-  function source(x){
-    if(mode==='group')return 'Группа и ручной ввод · дней с отчётами '+x.count;
-    if(mode==='official')return 'Официальный срез по '+ru(x.cut)+' включительно';
-    return x.cut?'Итого = официальный срез + ТГ и ручной ввод после среза':'ТГ и ручной ввод · ждём официальный срез';
-  }
-
-  renderEmployeeCard=function(x,...args){
-    return (x.group?'<div class="srcap">'+source(x)+'</div>':'')+card(x,...args);
-  };
-
-  function historyView(x){
-    const rows=x.history||[];
-    return '<div class="sr"><strong>'+esc(x.emp.name)+'</strong>'+
-      (rows.map((r,i)=>{
-        const prev=rows[i+1];
-        const older=rows.slice(i+1).find(t=>t.date<r.date);
-        const gains=older?'<tr class="gain21">'+keys.map(k=>{
-          const v=+(r[k]-older[k]).toFixed(4);
-          return '<td class="'+(v>0?'pos':v<0?'neg':'')+'">'+(v>0?'+':'')+fmt(v)+'</td>';
-        }).join('')+'</tr>':'';
-        const caption=older?'Изменение с '+esc(ru(older.date)):'Нет более раннего среза за месяц';
-        const change=prev&&prev.date===r.date?keys.map((k,n)=>r[k]===prev[k]?'':labels[n]+' '+fmt(prev[k])+' → '+fmt(r[k])).filter(Boolean).join(' · '):'';
-        return '<div style="border-top:1px solid #334159;margin-top:14px;padding-top:12px"><b>Срез по '+esc(ru(r.date))+'</b> · '+(r.version>1?'Исправление':'Первая запись')+' · v'+fmt(r.version)+'<p>Записано '+esc(r.updatedAt)+'</p><table><tr>'+labels.map(l=>'<th>'+l+'</th>').join('')+'</tr><tr>'+keys.map(k=>'<td>'+fmt(r[k])+'</td>').join('')+'</tr>'+gains+'</table><p>'+caption+'</p>'+(change?'<p style="color:#7cd8ff">Правка · '+change+'</p>':'')+'</div>';
-      }).join('')||'<p>За этот месяц записей пока нет.</p>')+'</div>';
-  }
-  function comparison(x){
-    let s='<div class="sr"><strong>'+esc(x.emp.name)+'</strong>';
-    if(!x.cut)return s+'<p>Нет официального среза за месяц.</p></div>';
-    s+='<p>По '+ru(x.cut)+' включительно · дней с отчётами группы '+x.nBefore+'</p>';
-    if(x.nBefore&&x.nBefore<Number(x.cut.slice(8)))s+='<p class="warn">Записи есть не за каждый день. Проверьте полноту отчётов перед сравнением.</p>';if(!x.nBefore)s+='<p class="warn">Недостаточно данных для сверки за этот период.</p>';
-    s+='<table><tr><th>KPI</th><th>Группа</th><th>Офиц.</th><th>Разница</th></tr>';
-
-    keys.forEach((k,i)=>{
-      const v=x.delta[k],sign=v>0?'+':'';
-      s+='<tr><td>'+labels[i]+'</td><td>'+(x.nBefore?fmt(x.before[k]):'—')+'</td><td>'+fmt(x.official.cum[k])+'</td><td class="'+(v>0?'pos':v<0?'neg':'')+'">'+(x.nBefore?sign+fmt(v):'—')+'</td></tr>';
-    });
-    return s+'</table></div>';
-  }
-
-  renderApp=function(){
-    const d=state.data;
-    banner.replaceChildren();
-    if(!d)return base(); if(d.reportsVersion!==2){body.textContent='Для просмотра нужен модуль Repost.gs с поддержкой срезов.';return;}
-
-    const single=d.role==='HOSTESS',all=d.list.filter(x=>single||state.team==='ALL'||state.team===x.emp.team);
-    const risk=!single&&state.tab==='risk';
-    if(risk||d.role==='OBSERVER'&&mode==='history')mode='current';
-
-    const selected=mode==='official'?all.filter(x=>x.cut):all;
-    const wrap=document.createElement('div');
-    wrap.className='sr';
-    banner.append(wrap);
-
-    const nav=document.createElement('div');
-    nav.className='srnav';
-    wrap.append(nav);
-
-    for(const [id,t] of Object.entries({
-      current:'Сводка',
-      group:'Группа',
-      official:'Официальные',
-      diff:'Сверка', ...(d.role==='OBSERVER'?{}:{history:'История'})
-    })){
-      const b=document.createElement('button');
-      b.textContent=t;
-      b.setAttribute('aria-pressed',String(mode===id));
-      b.onclick=()=>{
-        mode=id;
-        if(risk)document.querySelector('[data-tab="kpi"]').click();
-        else renderApp();
-      };
-      nav.append(b);
-    }
-
-    const note=(text,warn=false)=>{
-      const p=document.createElement('p');
-      p.textContent=text;
-      if(warn)p.className='warn';
-      wrap.append(p);
-    };
-
-    if(d.loadedAt)note('Сводка обновлена '+d.loadedAt+' · Ташкент');
-    note(({
-      current:'По каждому сотруднику берём последний срез и добавляем отчёты после него. Без среза берём все отчёты группы.',
-      group:'Дневные отчёты из группы и ручной ввод за месяц.',
-      official:'Последний срез каждого сотрудника. LE рассчитан на дату его среза. В итог и план входят только сотрудники со срезом.',
-      history:'Официальные отчёты и исправления за месяц. Время записи по часовой зоне таблицы.',diff:'Разница = официальный факт минус отчёты группы по ту же дату включительно.'
-    })[mode]);
-
-    if(mode!=='group')note('Со срезом '+all.filter(x=>x.cut).length+' из '+all.length);
-
-    if(d.tests)note('Тест E1 за 22.12 пропущен. Проверьте Сверка_Офиц перед рассылкой.',true);
-
-    if(d.showSal&&!['diff','history'].includes(mode))note('Зарплата и её прогноз рассчитаны только по официальным KPI.');
-
-    if(mode==='official'&&selected.length<all.length)
-      note('Нет среза · '+all.filter(x=>!x.cut).map(x=>x.emp.name).join(', '),true);
-
-    if(mode==='official'&&new Set(selected.map(x=>x.cut)).size>1)
-      note('Внимание, даты срезов различаются.',true);
-
-    if(mode==='current'||mode==='group'||mode==='official'){
-      const list=selected.map(x=>{
-        const v={...x,...(mode==='current'?{}:x[mode]),offCalc:null};
-        const pay=d.showSal&&x.cut&&x.official;
-        v.salNow=pay?.salNow;
-        v.salLe=pay?.salLe;
-        const p=x.penLe;
-        v.penLe=pay?pay.penLe:p&&Object.fromEntries(['raw','gtFail','tgFail','callFail','penaltyPct','yapCount','yapOver'].map(k=>[k,p[k]]));
-        v.duo=mode==='current'&&!!x.official;
-        return v;
-      });
-      try{
-        state.data=Object.assign({},d,{list});
-        base();
-      }finally{
-        state.data=d;
-      }
-      if(!selected.length)body.textContent='Нет данных за выбранный период.';
-    }else{
-      base();
-      body.innerHTML=all.map(mode==='history'?historyView:comparison).join('')||'Нет сотрудников.';
-    }
-  };
-
-  if(state.data)renderApp();
-})();
-
-    loadData();
-  </script>
-</body>
-</html>
+<body><main id="app" aria-live="polite"></main><dialog id="modal"></dialog><div role="status" hidden id="toast"></div>
+<script>
+'use strict'
+const lab=false
+const endpoint='https://tgwodcsujxnsixiiccdc.supabase.co/functions/v1/sfp-test'
+const tg=window.Telegram?.WebApp
+tg?.ready();tg?.expand()
+const $=s=>document.querySelector(s), app=$('#app'), modal=$('#modal')
+const path={
+ team:'M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M16 4a3.5 3.5 0 0 1 0 7M18 14a5 5 0 0 1 4 5v2',
+ edit:'M13 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M10 11 19 2l3 3-9 9-4 1z',
+ learn:'m2 8 10-5 10 5-10 5zM6 10v6q6 5 12 0v-6M22 8v8',
+ chart:'M4 4v16h16M9 15v-4m5 4V6m5 9V9',
+ book:'M12 5v15M3 4q5-2 9 1 4-3 9-1v15q-5-2-9 1-4-3-9-1z',
+ cash:'M20 7H5a2 2 0 0 1 0-4h12v4M3 5v13q0 2 2 2h15V7M21 11h-5a2 2 0 1 0 0 4h5z',
+ time:'M3 10a9 9 0 1 1 2 8M3 4v6h5M12 7v5l3 2',
+ cal:'M3 6q0-2 2-2h14q2 0 2 2v13q0 2-2 2H5q-2 0-2-2zM7 2v5m10-5v5M3 10h18M8 14h2m4 0h2m-8 3h2',
+ sync:'M20 10A8.2 8.2 0 0 0 5 7L3 10m0-6v6h6M4 14a8.2 8.2 0 0 0 15 3l2-3m0 6v-6h-6',
+ info:'M12 17v-5m0-4h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
+ person:'M4 21a8 7 0 0 1 16 0M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+ list:'M9 5h11M9 12h11M9 19h11M3 5l1 1 2-2M3 12l1 1 2-2M3 19l1 1 2-2'
+}
+const icon=k=>'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path[k]+'"/></svg>'
+const brand='<div class="brand"><svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#10395e"/><path d="M5 21h8l5-11 5 20 4-10h8" fill="none" stroke="#64ead4" stroke-linejoin="round" stroke-width="3" stroke-linecap="round"/></svg>SFP Samarkand<span class="lab">ТЕСТ</span></div>'
+const labels={ecc:'ECC',meet:'Meet',ea:'EA',h:'Часы'},keys=Object.keys(labels)
+const people={first:'Сотрудник 1',second:'Сотрудник 2',viewer:'Наблюдатель',admin:'Координатор'}
+const roles={ADMIN:'Координатор',HOSTESS:'Сотрудник',OBSERVER:'Наблюдатель'}
+const months=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь']
+const esc=x=>String(x??'').replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]))
+const fmt=x=>x==null?'—':Number(x).toLocaleString('ru-RU',{maximumFractionDigits:2})
+const cash=x=>x==null?'Нет среза':fmt(x)+' сум'
+const ru=x=>x?x.slice(0,10).split('-').reverse().join('.'):'—'
+const time=x=>new Date(x).toLocaleString('ru-RU',{timeZone:'Asia/Tashkent',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})
+const pct=(v,p)=>p>0?Math.round(100*v/p):0
+const sign=v=>'<span class="'+(v>0?'pos':v<0?'neg':'')+'">'+(v>0?'+':'')+fmt(v)+'</span>'
+const sum=(arr,k)=>Math.round(arr.reduce((s,x)=>s+(x?.[k]||0),0)*100)/100
+const rail=(n,f='')=>'<div class="rail '+f+'"><i style="width:'+Math.max(0,Math.min(100,n))+'%"></i></div>'
+const row=(a,b)=>'<div class="row"><span>'+a+'</span><b>'+b+'</b></div>'
+const help=s=>'<div class="hint">'+s+'</div>'
+const empty=s=>'<div class="card empty">'+s+'</div>'
+const act=(name,txt,cls='primary')=>'<button type="button" class="'+cls+'" data-a="'+esc(name)+'">'+txt+'</button>'
+const tile=(a,i,t,s,cl='')=>act(a,'<span class="badge '+cl+'">'+icon(i)+'</span>'+t+'<small>'+s+'</small>','')
+const item=(a,i,t,s,cl='')=>act(a,'<span class="badge '+cl+'">'+icon(i)+'</span><span class="fill">'+t+'<small>'+s+'</small></span>','item')
+const tabs=(group,chosen,opts)=>'<div class="seg">'+Object.entries(opts).map(([k,v])=>act(group+':'+k,esc(v),chosen===k?'on':'')).join('')+'</div>'
+const field=(n,l,v='',type='text',props='required')=>'<label>'+l+'<input name="'+n+'" value="'+esc(v)+'" type="'+type+'" '+props+'></label>'
+const submit=s=>'<button type="submit" class="submit">'+s+'</button>'
+const teamTabs=()=>tabs('team',team,{'all':'Все',IQOS:'IQOS','B&B':'B&B'})
+let d=null,month='2026-12',page='home',detail='kpi',id='',team='all',annual=[],yearSource='daily',reportType='official',reportDate='',busy=false,seq=0,offset=0,selectedQuiz='',historyType='official'
+let person='admin',noticeTimer,statTimer
+const admin=()=>d?.role==='ADMIN',staff=()=>d?.role==='HOSTESS',viewer=()=>d?.role==='OBSERVER'
+const me=()=>staff()?d.list[0]:d.list.find(m=>m.id===id)
+const visible=()=>d.list.filter(m=>team==='all'||m.team===team)
+function toast(s){$('#toast').textContent=s;$('#toast').hidden=false;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('#toast').hidden=true,3500)}
+function pop(html){modal.innerHTML=html+act('cancel','Закрыть','secondary');modal.showModal()}
+function go(p){page=p;render();window.scrollTo(0,0)}
+function clearState(){seq++;d=null;annual=[];id='';selectedQuiz='';page='home';detail='kpi';team='all';reportDate='';historyType='official';clearTimeout(statTimer);modal.close();modal.replaceChildren();app.innerHTML=brand+empty('Загружаем кабинет…')}
+const errors={AUTH:'Откройте приложение через тестового бота. Для входа нужна действующая привязка.',DENIED:'Для этого аккаунта нет доступа.',INVALID:'Проверьте дату и значения полей.',CONFLICT:'Данные изменились. Обновите экран перед сохранением.',CLOSED:'Тест или попытка уже завершены.',UNAVAILABLE:'Сервер временно недоступен. Обновите страницу.'}
+async function request(body){
+  const headers={'Content-Type':'application/json'}
+  if(!lab){if(!tg?.initData)throw Error('AUTH');headers['X-Sfp-Init']=tg.initData}
+  const res=await fetch(lab?'/api/'+person:endpoint,{headers,method:'POST',body:JSON.stringify({month,...body}),redirect:'error',cache:'no-store',credentials:lab?'same-origin':'omit',signal:AbortSignal.timeout(14000)})
+  const r=await res.json()
+  if(!res.ok||!r.ok)throw Error(r.error||'UNAVAILABLE')
+  if(!Object.hasOwn(roles,r.role))throw Error('DENIED')
+  if(body.action==='annual'){if(r.role!=='ADMIN')throw Error('DENIED');return r}
+  if(!Array.isArray(r.list)||r.month!==month||r.role==='HOSTESS'&&r.list.length>1||r.role==='OBSERVER'&&r.list.some(x=>x.pay||x.history))throw Error('DENIED')
+  if(lab&&r.role!==({admin:'ADMIN',first:'HOSTESS',second:'HOSTESS',viewer:'OBSERVER'})[person])throw Error('DENIED')
+  return r
+}
+async function load(body={action:'dashboard'},next=page,msg='',silent=false){
+ if(busy)return
+ const n=++seq;busy=true
+ try{
+  const r=await request(body)
+  if(n!==seq)return
+  if(body.action==='annual')annual=r.rows
+  else{if(d&&d.role!==r.role)throw Error('DENIED');d=r;offset=Date.parse(d.now)-Date.now()}
+  if(silent){const y=scrollY;page=next;render();window.scrollTo(0,y)}else go(next)
+  if(msg)toast(msg)
+ }catch(e){
+  if(n!==seq)return
+  const s=errors[e.message]||errors.UNAVAILABLE
+  if(!d||['AUTH','DENIED'].includes(e.message)){
+    clearState();app.innerHTML=brand+empty(s+act('refresh','Повторить'))
+  }else{toast(s);if(['CLOSED','CONFLICT'].includes(e.message))setTimeout(()=>load({action:'dashboard'},'home'),1200)}
+ }finally{busy=false}
+}
+
+function home(){
+ const list=d.list, v=sum(list.map(x=>x.current),'ecc'), plan=sum(list.map(x=>x.plan),'ecc'), pr=pct(v,plan), x=me()
+ const missing=list.filter(x=>!x.cut),active=d.quizzes?.find(q=>!q.closed)
+ const block=staff()?tile('card:kpi','chart','Результаты','Факт, план и прогноз')+tile('card:pay','cash','Моя зарплата','Расчёт и риски','mint')+tile('learn','learn','Обучение','Брифы и коучинг','violet')+tile('card:history','time','История','Срезы и правки','amber'):
+   tile('team','team','Команда',list.length+' чел. · Две группы')+(admin()?tile('reports','edit','Внести данные','Отчёты и пороги','mint')+tile('learn','learn','Обучение','Тесты и коучинг','violet')+tile('annual','chart','За год','План и факт','amber'):tile('diff','list','Сверка','Группа и срез','mint'))
+ return '<h1>'+(staff()?esc(x?.name||'Мои результаты'):'Обзор команды')+'</h1>'+
+ (list.length?'<section class="hero"><div class="row"><div><div class="title">Выполнение плана ECC</div><div class="big">'+fmt(v)+' <small>из '+fmt(plan)+'</small></div><div class="sub">'+(v>=plan?'Сверх плана '+fmt(v-plan):'Осталось '+fmt(plan-v))+'</div></div><div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="#ffffff26" stroke-width="8"/><circle cx="50" cy="50" r="44" fill="none" stroke="#6af0d6" stroke-width="8" pathLength="100" stroke-linecap="round" stroke-dasharray="'+Math.min(pr,100)+' 100"/></svg><strong>'+pr+'%</strong></div></div><div class="trio">'+keys.slice(1).map(k=>'<div><div class="sub">'+labels[k]+'</div><strong>'+fmt(sum(list.map(x=>x.current),k))+'</strong></div>').join('')+'</div></section>':empty('За этот месяц нет планов. Выбери другой месяц.'))+
+ (active?item('quiz:'+active.id,'learn',esc(active.title),'Идёт тестирование · до '+time(active.deadline),'violet'):
+   !list.length?'':staff()?item('card:pay','cash',x.pay?'Прогноз '+cash(x.risk.net):'Пока нет расчёта',x.cut?'По официальным данным за '+ru(x.cut):'Нужен официальный срез','mint'):
+   missing.length?item('diff','info','Без официального среза · '+missing.length,'Проверить сверку отчётов','amber'):item('diff','list','Срезы есть у всех','Открыть сверку','mint'))+
+ '<h2>Разделы</h2><div class="tiles">'+block+'</div>'
+}
+function roster(){
+ return '<h1>Команда</h1>'+teamTabs()+visible().map(x=>act('person:'+x.id,'<span class="badge '+(x.team==='IQOS'?'':'amber')+'">'+esc(x.name[0])+'</span><span class="fill">'+esc(x.name)+'<small>'+esc(x.team)+' · '+esc(x.settings.grade)+'</small><small>'+(x.cut?'Срез по '+ru(x.cut):'Нет среза')+'</small></span><span class="percent">'+pct(x.current.ecc,x.plan.ecc)+'%<small>ECC</small></span>','item')).join('')+(visible().length?'':empty('Нет данных за месяц'))
+}
+function comparison(x){
+ if(!x.cut)return empty('Нет официального среза')
+ return '<p class="sub">По '+ru(x.cut)+' включительно. Дней с отчётами группы — '+x.daysBefore+'.</p><div class="scroll"><table><tr><th>KPI</th><th>Группа</th><th>Офиц.</th><th>Разница</th></tr>'+keys.map(k=>'<tr><td>'+labels[k]+'</td><td>'+fmt(x.daysBefore?x.before[k]:null)+'</td><td>'+fmt(x.official[k])+'</td><td>'+sign(x.delta?.[k])+'</td></tr>').join('')+'</table></div><p class="sub">Разница = официальный срез минус группа. Проверь полноту отчётов за смены.</p>'
+}
+function diffPage(){return '<h1>Сверка</h1>'+teamTabs()+visible().map(x=>'<div class="card"><h3>'+esc(x.name)+'</h3>'+comparison(x)+'</div>').join('')+(visible().length?'':empty('Нет данных за месяц'))}
+function hist(x){
+ const opts={official:'Срезы',daily:'По дням',settings:'Настройки'}
+ const rows=x.history.filter(h=>h.kind===historyType)
+ return tabs('history',historyType,opts)+(rows.map((r,i)=>{
+ const prev=rows.filter(t=>t.date<r.date&&t.time<=r.time).sort((a,b)=>b.date.localeCompare(a.date)||b.time.localeCompare(a.time))[0]
+ const delta=r.delta||(r.kind==='official'&&prev?.after)
+ const source=({manual:'Вручную',telegram:'Telegram',official:'Официальный',fixture:'Пример'})[r.origin]||'Отчёт'
+ return '<div class="card">'+row('<b>'+ru(r.date)+'</b>',r.before?'Исправление':source)+'<p class="sub">'+(r.before?source+' · ':'')+time(r.time)+' · Самарканд</p>'+
+ (r.kind==='settings'?Object.entries({...labels,grade:'Грейд',calls:'Обзвон',tg:'Бот',gt:'GT',yap:'YAP'}).filter(([k])=>r.before?.[k]!==r.after[k]).map(([k,t])=>row(t,esc(r.before?.[k]??'—')+' → '+esc(r.after[k]??'—'))).join(''):
+ '<table><tr>'+keys.map(k=>'<th>'+labels[k]+'</th>').join('')+'</tr><tr>'+keys.map(k=>'<td>'+fmt(r.after[k])+'</td>').join('')+'</tr>'+(delta?'<tr>'+keys.map(k=>'<td>'+sign(r.delta?r.delta[k]:r.after[k]-delta[k])+'</td>').join('')+'</tr>':'')+'</table>'+(delta?'<p class="sub">'+(r.delta?'Изменение этой записи':'Прирост с '+ru(prev.date))+'</p>':''))+'</div>'
+ }).join('')||empty('Записей пока нет'))
+}
+function indicators(x){
+ return '<h2>Пороги и YAP</h2><div class="card">'+Object.entries({gt:['GT',80],tg:['Бот',30],calls:['Обзвон',50],yap:['YAP',2]}).map(([k,[l,t]])=>{
+ const n=x.settings[k],f=k==='yap'?n>t:n<t
+ return '<div class="row" style="margin:8px 0"><span>'+l+' <small>'+(k==='yap'?'≤ 2':'≥ '+t+'%')+'</small></span><span class="pill '+(n==null?'':f?'warn':'good')+'">'+(n==null?'Нет данных':fmt(n)+(k==='yap'?'':'%'))+'</span></div>'
+ }).join('')+'</div>'
+}
+function pay(x){
+ const r=x.risk
+ return (x.pay?'<div class="hero"><div class="title">Прогноз с учётом рисков</div><div class="big">'+cash(r.net)+'</div><div class="sub">По официальному срезу на '+ru(x.cut)+'</div></div><div class="card">'+
+ row('Начислено по срезу',cash(x.pay.now.total))+row('Прогноз до удержаний',cash(x.pay.forecast.total))+row('Бонус в прогнозе',cash(x.pay.forecast.bonus))+'<div class="sep"></div>'+row('Пороги ('+r.pct+'%)',cash(r.totalFine-r.yapFine))+row('YAP',cash(r.yapFine))+(admin()?row('Риск координатора',cash(r.coordinatorFine)):'')+'</div>':empty('Зарплата появится после первого официального среза.'))+indicators(x)+help('Расчёт по официальным KPI. Данные из Telegram на зарплату не влияют. Пустые показатели не считаются нарушением.')
+}
+let mode='current'
+function card(){
+ const x=me()
+ if(!x)return empty('Нет данных за этот месяц.')
+ let html='<h1>'+esc(x.name)+'</h1><p class="sub">'+esc(x.team)+' · '+esc(x.settings.grade)+'</p>'+tabs('card',detail,{kpi:'KPI',diff:'Сверка',...(!viewer()?{pay:'Зарплата',history:'История'}:{})})
+ if(detail==='diff')return html+'<div class="card">'+comparison(x)+'</div>'
+ if(!viewer()&&detail==='history')return html+hist(x)
+ if(!viewer()&&detail==='pay')return html+pay(x)
+ const v=x[mode],le=mode==='current'?x.le:mode==='official'?x.forecast:null
+ html+=tabs('mode',mode,{current:'Сейчас',group:'Группа',official:'Официально'})
+ if(!v)return html+empty('Нет среза за выбранный месяц.')
+ const note=mode==='group'?'Дней с отчётами — '+x.reportCount+'. Включая ручной ввод.':mode==='official'?'По '+ru(x.cut)+' включительно.':x.cut?'Срез по '+ru(x.cut)+' и отчёты за следующие дни.':'Пока учитываются только дневные отчёты.'
+ return html+'<div class="sub">'+note+'</div><div class="card">'+keys.map(k=>{
+ const plan=x.plan[k]
+ return '<div class="metric">'+row('<b>'+labels[k]+'</b>',fmt(v[k])+' / '+fmt(plan))+rail(pct(v[k],plan))+(le?rail(pct(le[k],plan),'fore'):'')+'<div class="row sub"><span class="pos">Факт '+pct(v[k],plan)+'%</span>'+(le?'<span>Прогноз '+fmt(le[k])+' · '+pct(le[k],plan)+'%</span>':'')+'</div></div>'
+ }).join('')+'</div>'+(x.lastTelegram?'<p class="sub">Последний отчёт Telegram · '+time(x.lastTelegram)+'</p>':'')+
+ (mode==='current'&&x.cut?'<div class="card"><h3>После среза</h3><p>'+keys.map(k=>labels[k]+' +'+fmt(x.after[k])).join(' · ')+'</p></div>':'')+indicators(x)+(admin()?act('edit:'+x.id,'Изменить план, грейд и пороги','secondary'):'')
+}
+function byYear(){
+ const rows=annual.filter(x=>team==='all'||team===x.team),val=yearSource
+ const blocks=(title,xs)=>'<div class="card"><h3>'+title+'</h3><table><tr><th>KPI</th><th>Факт</th><th>План</th><th>%</th></tr>'+keys.map(k=>{
+ const b=sum(xs.map(x=>x.plan),k),a=sum(xs.map(x=>x[val]),k)
+ return '<tr><td>'+labels[k]+'</td><td>'+fmt(xs.some(x=>x[val])?a:null)+'</td><td>'+fmt(b)+'</td><td>'+(b&&xs.some(x=>x[val])?pct(a,b)+'%':'—')+'</td></tr>'
+ }).join('')+'</table><p class="sub">С данными '+xs.filter(x=>x[val]).length+' из '+xs.length+' записей</p></div>'
+ return '<h1>За '+month.slice(0,4)+' год</h1>'+teamTabs()+tabs('annualSource',val,{daily:'Группа',official:'Официально'})+help('План суммируется только за заведённые месяцы. Для официального факта берём последний срез за каждый месяц.')+(rows.length?blocks('Итого за доступные месяцы',rows)+[...new Set(rows.map(r=>r.month))].reverse().map(m=>blocks(months[+m.slice(5)-1],rows.filter(x=>x.month===m))).join(''):empty('Планы не заданы.'))
+}
+let editId=''
+function reports(){
+ const settings=reportType==='settings'
+ const chosen=d.list.filter(x=>!editId||x.id===editId)
+ const max=month===d.today.slice(0,7)?d.today:month+'-'+new Date(Date.UTC(+month.slice(0,4),+month.slice(5),0)).getUTCDate()
+ if(!reportDate.startsWith(month))reportDate=max
+ if(!chosen.length)return empty('Нет доступных карточек за месяц.')
+ return '<h1>Внести данные</h1>'+tabs('rep',reportType,{official:'Срез',manual:'За день',settings:'План и YAP'})+'<form id="rows">'+
+ (settings?help('Изменения относятся к выбранному месяцу. Пустое поле порога означает, что данных нет.'):field('date','Дата отчёта',reportDate,'date','required min="'+month+'-01" max="'+max+'"')+
+ help(reportType==='official'?'Укажи накопительный итог с начала месяца. Новый срез заменит итог на эту дату.':'Укажи результаты одного дня. Повторная запись заменит предыдущую.'))+
+ chosen.map(x=>{
+ const values=settings?x.settings:x.reports.find(v=>v.date===reportDate&&v.source===(reportType==='official'?'official':'daily'))
+ const nums=(fields,optional=false)=>'<div class="grid">'+Object.entries(fields).map(([k,l])=>field(x.id+k,l,values?.[k]??'','number',(optional?'':'required ')+'min="'+(settings&&!optional?1:0)+'" max="'+(['gt','tg','calls'].includes(k)?100:k==='h'?(settings?744:reportType==='official'?24*Number(reportDate.slice(8)):24):100000)+'" step="'+(['h','gt','tg','calls'].includes(k)?'0.01':1)+'" inputmode="decimal"')).join('')+'</div>'
+ return '<div class="card"><label class="flex"><input type="checkbox" name="selected" value="'+x.id+'" '+(editId?'checked':'')+'><b>'+esc(x.name)+'</b> · '+esc(x.team)+'</label><fieldset style="padding:0;border:0;min-width:0" '+(editId?'':'disabled hidden')+'>'+
+ (settings?'<label>Грейд<select name="'+x.id+'grade">'+['Базовый','Уверенный','Мастер'].map(g=>'<option '+(g===x.settings.grade?'selected':'')+'>'+g+'</option>').join('')+'</select></label>':'')+nums(labels)+(settings?nums({gt:'GT, %',tg:'Бот, %',calls:'Обзвон, %',yap:'Случаи YAP'},true):'')+'</fieldset></div>'
+ }).join('')+submit('Сохранить выбранных')+'</form>'
+}
+const nameOf=id=>esc(d.list.find(x=>x.id===id)?.name||id)
+const dueDate=()=>month===d.today.slice(0,7)?d.today:month+'-01'
+const activeExam=()=>d.quizzes?.find(q=>!q.closed)
+const targetList=(many=true)=>'<div class="card"><h3>Кому назначить</h3>'+d.list.map((m,i)=>'<label class="flex"><input name="to" type="'+(many?'checkbox':'radio')+'" value="'+m.id+'" '+(many||i===0?'checked':'')+'>'+esc(m.name)+'</label>').join('')+'</div>'
+function learn(){
+ return '<h1>Обучение</h1>'+help('Учебная группа. Назначения видны в тестовом кабинете. В Telegram сообщения не отправляются.')+
+  (admin()&&!activeExam()&&d.list.length?act('create','Подготовить тест'):'')+
+  '<h2>Тесты</h2>'+(d.quizzes.map(q=>item('quiz:'+q.id,'learn',esc(q.title),q.closed?'Результаты · '+time(q.opened):'Идёт сейчас · до '+time(q.deadline),'violet')).join('')||empty('Нет назначенных тестов'))+
+  '<h2>Полевые обучения</h2>'+(admin()&&d.list.length?act('assign','Добавить задание','secondary'):'')+
+  (d.jobs.map(job=>'<section class="card wrap"><small>'+nameOf(job.code)+' · '+ru(job.day)+'</small><h3>'+esc(job.topic)+'</h3><p>'+esc(job.note)+'</p><small>Выполнить до '+ru(job.due)+'</small><div class="sep"></div>'+
+  (job.read?'<p class="pos">Ознакомление · '+time(job.read)+'</p>':staff()?act('read:'+job.id,'Подтверждаю ознакомление','secondary'):'<p>Ожидает ознакомления</p>')+
+  (job.uploaded?'<p class="pos">Сотрудник отметил загрузку в Smartbol · '+time(job.uploaded)+'</p>':job.read&&staff()?act('uploaded:'+job.id,'Я загрузил отчёт в Smartbol','secondary'):'<p class="sub">Загрузка не подтверждена</p>')+'</section>').join('')||empty('За этот месяц нет заданий'))+
+  '<p class="sub">Отметку о загрузке ставит сотрудник. Связи с Effie и Smartbol нет.</p>'
+}
+function assignment(){
+ return '<h1>Полевое обучение</h1><form id="assignment">'+help('Используй вымышленный пример без персональных данных.')+targetList(false)+
+ field('topic','Тема','','text','required maxlength="120"')+'<label>Что нужно сделать<textarea name="note" maxlength="1500" rows="4" required></textarea></label>'+
+ field('due','Срок',d.today,'date','required min="'+dueDate()+'"')+submit('Назначить в кабинете')+'</form>'
+}
+const example=[
+ {text:'Где посмотреть своё задание после полевого обучения?',options:['В разделе «Обучение»','В истории KPI','В прогнозе зарплаты'],correct:0},
+ {text:'По каким данным рассчитывается зарплата в приложении?',options:['По сообщениям группы','По официальному срезу','По оценке за тест'],correct:1},
+ {text:'Что нужно сделать после загрузки отчёта в Smartbol?',options:['Пройти тест повторно','Изменить грейд','Подтвердить загрузку в задании'],correct:2}]
+function editor(q={text:'',options:['','',''],correct:0}){
+ return '<section class="card question"><div class="row"><h3>Вопрос</h3>'+act('remove','Удалить','smallbtn')+'</div><label>Текст вопроса<textarea rows="2" maxlength="500" required>'+esc(q.text)+'</textarea></label><p class="sub">Отметь верный вариант</p>'+q.options.map((v,i)=>'<label class="flex"><input required type="radio" name="right'+counter+'" value="'+i+'" '+(i===q.correct?'checked':'')+'><input type="text" maxlength="220" value="'+esc(v)+'" placeholder="Ответ '+(i+1)+'" required></label>').join('')+'</section>'
+}
+let counter=0
+function createExam(){
+ return '<h1>Тест после брифа</h1>'+help('Готовый пример можно изменить. Отсчёт начнётся для всех выбранных сотрудников одновременно.')+
+ '<form id="exam">'+field('title','Название','Как пользоваться кабинетом','text','required maxlength="100"')+
+ '<div class="grid">'+field('minutes','Минут',15,'number','min="1" max="120" required')+field('pass','Порог, %',80,'number','min="1" max="100" required')+'</div>'+
+ '<div id="questions">'+example.map(q=>{counter++;return editor(q)}).join('')+'</div>'+act('add','Добавить вопрос','secondary')+targetList()+submit('Начать тестирование')+'</form>'
+}
+function watch(){
+ const e=$('#timer')
+ if(!e)return
+ const n=Math.max(0,Math.ceil((Date.parse(e.dataset.end)-Date.now()-offset)/1000))
+ e.textContent=Math.floor(n/60)+':'+String(n%60).padStart(2,'0')
+ if(!n&&!busy&&!modal.open&&document.visibilityState==='visible'&&!e.dataset.checked){e.dataset.checked='1';load({action:'dashboard'},page,'',true)}
+}
+setInterval(watch,1000)
+function quiz(){
+ const q=d.quizzes.find(x=>x.id===selectedQuiz)||d.quizzes[0]
+ if(!q)return empty('Тест не назначен.')
+ const a=q.attempts[0],total=q.questions.length,ended=q.closed
+ let h='<h1 class="wrap">'+esc(q.title)+'</h1><p>Вопросов — '+total+' · Порог '+q.pass+'%</p>'
+ h+=ended?'<span class="pill good">Завершён · '+time(q.closedAt||q.deadline)+'</span>':'<section class="hero"><div class="title">Осталось времени</div><div id="timer" class="big" data-end="'+q.deadline+'">…</div><div class="sub">Ответы сохраняются автоматически</div></section>'
+ if(admin()){
+  h+='<h2>Завершили '+q.attempts.filter(x=>x.done&&!x.absent).length+' из '+q.attempts.length+'</h2>'
+  h+=q.attempts.map(t=>'<div class="card">'+row(nameOf(t.id),t.absent?'—':t.done?t.score+'%':t.count+' / '+total)+rail(pct(t.count,total))+'<small>'+(t.absent?'Пропустил тест':t.done?(t.passed?'Порог пройден':'Нужен разбор')+(t.submitted?' · '+time(t.submitted):' · Автозавершение'):t.count?'Отвечает':'Ещё не начал')+'</small></div>').join('')
+  h+=ended&&q.attempts.some(t=>!t.absent)?'<h2>Темы для разбора</h2>'+q.questions.map(t=>'<div class="card wrap"><b>'+esc(t.text)+'</b><p class="sub">Ошиблись или пропустили — '+t.wrong+' из '+q.attempts.filter(t=>!t.absent).length+'</p><p class="pos">'+esc(t.options[t.correct])+'</p></div>').join(''):ended?help('Никто не приступил к тесту.'):act('askEnd:'+q.id,'Завершить для всех','secondary')
+ }else if(a.done&&!ended)h+=help('Ответы приняты. Результат появится после завершения общего теста.')
+ else {
+  h+=a.absent?help('Ты пропустил тест. Оценки нет. Ниже можно посмотреть верные ответы.'):ended?'<div class="card">'+row(a.passed?'Порог пройден':'Нужен разбор',a.score+'%')+'<p>Верных ответов — '+a.right+' из '+total+'</p></div>':'<h2>Ответов '+a.count+' из '+total+'</h2>'
+  h+=q.questions.map((t,i)=>'<section class="card wrap"><b>'+(i+1)+'. '+esc(t.text)+'</b>'+t.options.map((s,j)=>ended?'<p class="'+(t.correct===j?'pos':a.answers[i]===j?'neg':'sub')+'">'+esc(s)+(t.correct===j?' · верно':'')+(a.answers[i]===j?' · твой выбор':'')+'</p>':act('option:'+q.id+':'+i+':'+j,(a.answers[i]===j?'✓ ':'')+esc(s),'answer '+(a.answers[i]===j?'on':''))).join('')+'</section>').join('')
+  if(!ended)h+=act('askFinish:'+q.id,'Сдать тест')
+ }
+ return h
+}
+function render(){
+ clearTimeout(statTimer)
+ if(!d)return
+ 
+ const role=lab?people[person]:roles[d.role]
+ const header='<div class="bar">'+(page==='home'?brand:act('back','Назад','iconbtn')+'<span class="lab">SFP · ТЕСТ</span>')+'<button type="button" aria-label="Обновить данные" class="iconbtn" data-a="refresh">'+icon('sync')+'</button></div><div class="date">'+(lab?act('roles',icon('person')+role):'<span class="sub">'+esc(role)+'</span>')+
+ act('month',icon('cal')+months[+month.slice(5)-1]+' '+month.slice(0,4))+'</div>'
+ const views={home,card,...(!staff()?{team:roster,diff:diffPage}:{}),...(!viewer()?{learn,quiz}:{}),...(admin()?{annual:byYear,reports,assign:assignment,create:createExam}:{})}
+ if(!Object.hasOwn(views,page))page='home'
+ app.innerHTML=header+views[page]()+'<div class="legal">'+(lab?'Закрытый тест · Условные данные<br>':'Тестовая версия · ')+time(d.now)+' · Самарканд</div>'
+ if(page==='quiz'&&!viewer()&&activeExam())statTimer=setTimeout(()=>{if(!modal.open&&!busy)load({action:'dashboard'},page,'',true)},7000)
+ if(['home','learn'].includes(page)&&staff()&&!document.hidden)statTimer=setTimeout(()=>{if(!modal.open&&!busy)load({action:'dashboard'},page,'',true)},30000)
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(statTimer);else if(d&&['home','quiz','learn'].includes(page)&&!modal.open)load({action:'dashboard'},page,'',true)})
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button[data-a]')
+ if(!b||busy)return
+ const [k,v,i,j]=b.dataset.a.split(':')
+ if(k==='cancel'){modal.close();if(['home','quiz','learn'].includes(page))render();return}
+ if(k==='roles'&&lab)return pop('<h2>Проверка доступа</h2><p class="sub">Только для владельца этого стенда. Каждый вход использует отдельную учётную запись.</p>'+Object.keys(people).map(p=>act('as:'+p,people[p]+(p===person?' ✓':''),'')).join(''))
+ if(k==='as'&&lab&&Object.hasOwn(people,v)){person=v;clearState();return load()}
+ if(k==='month')return pop('<h2>Период</h2><form id="month"><label>Месяц<input type="month" name="month" min="2000-01" max="2099-12" value="'+month+'" required></label>'+submit('Показать')+'</form><p class="sub">Для примера доступны ноябрь и декабрь 2026.</p>')
+ if(k==='back'){if(page==='quiz'||page==='create'||page==='assign')return go('learn');if(page==='card'&&!staff())return go('team');team='all';return go('home')}
+ if(k==='refresh'&&['create','assign','reports'].includes(page)){toast('Сначала сохрани изменения или вернись назад');return}
+ if(k==='refresh'){if(!d)return load();if(page==='annual')return load({action:'annual'},'annual');return load({action:'dashboard'},['create','reports','assign'].includes(page)?'home':page)}
+ if(k==='person'){id=v;detail='kpi';mode='current';return go('card')}
+ if(k==='card'){detail=v;mode='current';historyType='official';return go('card')}
+ if(k==='team'&&v){team=v;return render()}
+ if(k==='annual'&&admin()){team='all';return load({action:'annual'},'annual')}
+ if(k==='annualSource'){yearSource=v;return render()}
+ if(k==='history'){historyType=v;return render()}
+ if(k==='mode'){mode=v;return render()}
+ if(['team','learn','create','assign','diff'].includes(k))return go(k)
+ if(k==='quiz'){selectedQuiz=v;return go('quiz')}
+ if(['reports','edit','rep'].includes(k)&&admin()){reportType=k==='rep'?v:k==='edit'?'settings':'official';editId=k==='edit'?v:'';return go('reports')}
+ if(k==='add'){if($('form#exam').querySelectorAll('section').length>=40)return toast('До 40 вопросов');counter++;$('#questions').insertAdjacentHTML('beforeend',editor());$('#questions').lastElementChild.querySelector('textarea').focus();return}
+ if(k==='remove'){if(document.querySelectorAll('.question').length>1)b.closest('section').remove();else toast('Нужен хотя бы один вопрос');return}
+ if(k==='option')return load({action:'answer',quiz:v,index:+i,option:+j},'quiz','',true)
+ if(k==='askFinish'&&!d.quizzes.find(q=>q.id===v)?.attempts[0]?.count)return toast('Выбери хотя бы один ответ')
+ if(k==='askEnd'||k==='askFinish')return pop('<h2>'+(k==='askEnd'?'Завершить для всех?':'Сдать ответы?')+'</h2><p>Изменить ответы после этого не получится.</p>'+act((k==='askEnd'?'end:':'finish:')+v,'Подтвердить'))
+ if(['end','finish'].includes(k)){modal.close();return load({action:k,quiz:v},'quiz','Готово')}
+ if(['read','uploaded'].includes(k))return load({action:'confirm',step:k,job:v},'learn','Отметка сохранена',true)
+})
+document.addEventListener('change',e=>{
+ const a=e.target
+ if(a.name==='selected'){const f=a.closest('.card').querySelector('fieldset');f.hidden=f.disabled=!a.checked}
+ if(a.name==='date'&&a.value&&page==='reports'){reportDate=a.value;render()}
+})
+document.addEventListener('submit',e=>{
+ e.preventDefault();if(busy)return
+ const f=e.target,fd=new FormData(f),g=k=>fd.get(k),num=k=>g(k)===''?null:Number(String(g(k)).replace(',','.'))
+ if(f.id==='month'){month=g('month');clearState();return load()}
+ if(f.id==='rows'){
+ const rows=fd.getAll('selected').map(id=>{
+ const r={id};keys.forEach(k=>r[k]=num(id+k))
+ if(reportType==='settings'){r.grade=g(id+'grade');for(const k of ['gt','tg','calls','yap'])r[k]=num(id+k)}
+ return r})
+ if(!rows.length)return toast('Сначала выбери сотрудника')
+ const body=reportType==='settings'?{action:'settings'}:{action:'reports',source:reportType,date:reportDate}
+ return load({...body,revision:d.revision,rows},'team','Сохранено · '+rows.length)
+ }
+ if(f.id==='assignment')return load({action:'assign',date:dueDate(),due:g('due'),topic:g('topic').trim(),note:g('note').trim(),rows:[{id:g('to')}]},'learn','Задание добавлено')
+ if(f.id==='exam'){
+ const recipients=fd.getAll('to')
+ if(!recipients.length)return toast('Выбери участников')
+ const questions=Array.from(f.querySelectorAll('.question'),section=>({text:section.querySelector('textarea').value.trim(),options:Array.from(section.querySelectorAll('input[type=text]'),x=>x.value.trim()),correct:+section.querySelector(':checked').value}))
+ if(questions.some(x=>new Set(x.options.map(v=>v.toLowerCase())).size!==x.options.length))return toast('Варианты не должны повторяться')
+ selectedQuiz=''
+ return load({action:'start',title:g('title'),minutes:num('minutes'),pass:num('pass'),questions,recipients},'quiz','Тест открыт')
+ }
+})
+clearState();load()
+</script></body></html>
