@@ -1,0 +1,79 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {setup,receive} from '../supabase/functions/sfp-test/pair.mjs'
+import {handle} from '../supabase/functions/sfp-test/index.mjs'
+const actor='lab:sample'
+const token='9999912:'+('t'.repeat(32))
+const env=k=>({SFP_TEST_BOT_TOKEN:token,SUPABASE_URL:'https://example.org'})[k]
+const hook='https://example.org/functions/v1/sfp-test/receive'
+const me={id:9999912,is_bot:true,username:'SFP_Samarkand_V2_Test_bot',can_join_groups:true}
+const base={paired:false,grouped:false}
+const rpc=async()=>base
+test('requires lab admin before reading Telegram configuration',async()=>{
+ await assert.rejects(setup('tg:123:888',{action:'status'},env,rpc),/DENIED/)
+ await assert.rejects(setup(actor,{action:'status'},()=>{throw Error()},async()=>({error:'DENIED'})),/DENIED/)
+ assert.equal((await setup(actor,{action:'status'},()=>undefined,rpc)).phase,'missing')
+ const r=await handle(new Request('https://example.org/setup',{method:'POST',body:'{}'}),env)
+ assert.equal(r.status,401)
+})
+test('wrong bot is never modified and the token is not returned',async()=>{
+ const seen=[]
+ const r=await setup(actor,{action:'enable'},env,rpc,async(t,method)=>{seen.push(method);return {...me,username:'example_production_bot'}})
+ assert.equal(r.phase,'wrong')
+ assert.deepEqual(seen,['getMe'])
+ assert.ok(!JSON.stringify(r).includes(token))
+})
+test('webhook switch guards against changes and preserves pending messages',async()=>{
+ let url='https://example.org/old',state={...base},writes=0
+ const call=async(t,method,data)=>{
+  if(method==='getMe')return me
+  if(method==='getWebhookInfo')return {url}
+  assert.equal(method,'setWebhook');assert.equal(data.url,hook)
+  assert.equal(data.drop_pending_updates,false)
+  assert.equal(data.secret_token.length,64)
+  url=data.url;writes++;return true
+ }
+ const db=async(_,q)=>{
+  if(q.action==='arm'){assert.match(q.digest,/^[a-f0-9]{64}$/);state.bot=q.bot}
+  if(q.action==='invite'){assert.match(q.hash,/^[a-f0-9]{64}$/);assert.ok(!q.code)}
+  return state
+ }
+ const check=command=>setup(actor,command,env,db,call)
+ const status=await check({action:'status'})
+ assert.equal(status.phase,'switch')
+ assert.ok(!JSON.stringify(status).includes(url))
+ url='https://example.org/changed'
+ await assert.rejects(check({action:'enable',proof:status.proof}),/CONFLICT/)
+ assert.equal(writes,0)
+ const fresh=await check({action:'status'})
+ const r=await check({action:'enable',proof:fresh.proof})
+ assert.equal(writes,1);assert.equal(r.phase,'ready')
+ const invite=await check({action:'private'})
+ assert.match(invite.code,/^p_[a-f0-9]{48}$/)
+})
+const from={id:871},timestamp=1798314430
+const request=(msg,key='f'.repeat(64))=>new Request('https://example.org/receive',{method:'POST',headers:{'Content-Type':'application/json','X-Telegram-Bot-Api-Secret-Token':key},body:JSON.stringify({update_id:7,message:{from,date:timestamp,chat:{id:871,type:'private'},...msg}})})
+test('private link, group link and report events are scoped and discarded when forwarded',async()=>{
+ const calls=[]
+ const db=async(actor,cmd)=>{assert.match(actor,/^hook:[a-f0-9]{64}$/);calls.push(cmd);return {linked:true,accepted:true}}
+ await assert.rejects(receive(request({},''),db),/AUTH/)
+ const privateLink={text:'/start p_'+'a'.repeat(48)}
+ await receive(request({...privateLink,forward_origin:{}}),db)
+ await receive(request({...privateLink,from:{is_bot:true,id:871}}),db)
+ const group={text:'/start@SFP_Samarkand_V2_Test_bot g_'+'b'.repeat(48),chat:{id:-8,type:'group',title:'Working group'}}
+ await receive(request(group),db)
+ assert.equal(calls.length,0)
+ assert.equal((await receive(request(privateLink),db)).chat_id,'871')
+ assert.equal(calls[0].purpose,'private')
+ assert.ok(!JSON.stringify(calls[0]).includes(privateLink.text))
+ group.chat.title='SFP TEST'
+ assert.deepEqual(await receive(request(group),db),{ok:true})
+ assert.equal(calls[1].purpose,'group')
+ await receive(request({text:'ЕСС 20 МИТ 4 ЕА — Часы 6:30'}),db)
+ const report={...group,text:'/report@SFP_Samarkand_V2_Test_bot ECC 4 MEET 2 EA 0 Часы 6'}
+ assert.deepEqual(await receive(request(report),db),{ok:true})
+ assert.equal(calls[2].event.values.h,6.5)
+ assert.equal(calls[3].event.values.ecc,4)
+ assert.equal(calls[3].room,'-8')
+ assert.equal(calls[3].sender,'871')
+})

@@ -38,10 +38,19 @@ export const workDate=(seconds,event='visit')=>samarkand.format((seconds-(event=
 export function telegramEvent(update,bot,group){
  const m=update?.edited_message||update?.message
  if(!/^\d{5,15}$/.test(bot)||!/^-\d+$/.test(group)||!m||String(m.chat?.id)!==group||!['group','supergroup'].includes(m.chat?.type))return null
+ const cmd=telegramCommand(update)
+ if(!cmd)return null
+ cmd.eventKey=bot+'/'+update.update_id
+ return {principal:'tg:'+bot+':'+m.from.id,cmd}
+}
+// This parser has no authority to choose a Telegram principal or bind a chat.
+export function telegramCommand(update){
+ const m=update?.edited_message||update?.message
+ if(!m)return null
  if(!Number.isSafeInteger(m.from?.id)||m.from.id<=0||m.from.is_bot||m.sender_chat||m.forward_origin||m.forward_date||m.is_automatic_forward)return null
  if(!Number.isSafeInteger(update.update_id)||!Number.isSafeInteger(m.date)||m.date<1||m.date>4102444800)return null
  const text=(m.text||m.caption||'').trim()
- const cmd={action:'hook',eventKey:bot+'/'+update.update_id,timestamp:m.date,updated:m.edit_date||m.date}
+ const cmd={action:'hook',timestamp:m.date,updated:m.edit_date||m.date}
  if(m.location||m.venue){cmd.event=m.location?.live_period?'live':'geo'}
  else if(m.video_note||m.video)cmd.event='video'
  else if(!update.edited_message&&/^(?:начал[аи]?|начало)\s+работ[уы]\s*[.!✅]*$/iu.test(text))cmd.event='start'
@@ -54,7 +63,7 @@ export function telegramEvent(update,bot,group){
  }
  // An edit still belongs to the original message's reporting date.
  cmd.month=workDate(m.date,cmd.event).slice(0,7)
- return {principal:'tg:'+bot+':'+m.from.id,cmd}
+ return cmd
 }
 export function validateActivity(c,{code,date,uuid,int,str,num}){
  const extra={manager:['revision','ecc','meet','ea','h'],init:['revision'],import:['id','text','date','revision'],schedule:['id','days','revision'],

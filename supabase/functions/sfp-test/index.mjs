@@ -1,4 +1,5 @@
 import {notify} from './notices.mjs'
+import {setup,receive} from './pair.mjs'
 import {telegramEvent} from './activity.mjs'
 import {project,validate} from './engine.mjs'
 const encoder=new TextEncoder()
@@ -50,6 +51,23 @@ export async function handle(req,env,db=rpc) {
   }
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers})
   if(req.method!=='POST')return fail('POST_ONLY',405)
+  const route=new URL(req.url).pathname.split('/').pop()
+  if(route==='setup'||route==='receive'){
+    if(origin)return fail('DENIED',403)
+    const pair=(principal,cmd)=>database(env,'sfp_test_pair',{principal,cmd})
+    try{
+      if(route==='receive')return json(await receive(req,pair))
+      if(!req.headers.has('x-sfp-lab')||req.headers.has('x-sfp-init'))return fail('AUTH',401)
+      const actor=await identity(req,env)
+      const raw=await req.text()
+      if(raw.length>256)return fail('INVALID',400)
+      return json(await setup(actor,JSON.parse(raw),env,pair))
+    }catch(e){
+      const code={AUTH:401,DENIED:403,CONFLICT:409,INVALID:400}
+      if(Object.hasOwn(code,e.message))return fail(e.message,code[e.message])
+      return fail('UNAVAILABLE',503)
+    }
+  }
   if(new URL(req.url).pathname.endsWith('/notify')){
     try{return json(await notify(req,env,args=>database(env,'sfp_test_notices',args)))}
     catch(e){return e.message==='AUTH'?fail('AUTH',401):fail('UNAVAILABLE',503)}
