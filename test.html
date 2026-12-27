@@ -308,6 +308,8 @@ const countDays=()=>new Date(Date.UTC(+month.slice(0,4),+month.slice(5),0)).getU
 const firstDay=()=>month+'-01'
 const lastDay=()=>month+'-'+countDays()
 const workingDay=()=>d.workday||d.today
+// Use the server clock even if the coordinator's phone is in another time zone.
+const reportDay=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tashkent',year:'numeric',month:'2-digit',day:'2-digit'}).format(Date.now()+offset-3600000)
 const defaultDay=()=>workingDay().startsWith(month)?workingDay():firstDay()
 const curPerson=()=>me()||d.list[0]
 const selectField=(key,label,choices,current)=>'<label>'+label+'<select name="'+key+'">'+Object.entries(choices).map(([value,label])=>'<option value="'+esc(value)+'" '+(value===current?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>'
@@ -402,7 +404,7 @@ function calendar(){
  (staff()&&workingDay().startsWith(month)&&chosenDay!==workingDay()?act('day:'+workingDay(),'К текущей смене','secondary'):'')+
  '<h2>Визиты</h2>'+(visits.map(v=>'<div class="card">'+row(esc(v.place||'Точка'),v.end?'Завершён':'Открыт')+'<p class="sub">'+time(v.start)+' — '+(v.end?time(v.end):'сейчас')+' · '+({telegram:'Telegram',app:'Кабинет',fixture:'Пример'})[v.source]+'</p></div>').join('')||empty('Нет визитов за день'))+
  '<h2>Отметки из группы</h2><div class="card">'+Object.entries(locationNames).map(([k,label])=>{const sig=signals.find(v=>v.kind===k);return row(label,sig?time(sig.time)+(sig.source==='fixture'?' · пример':''):'—')}).join('')+'</div>'+
- help('День закрывается в 02:00 по Самарканду. График служит ориентиром. Смена точки разрешена. Чтобы учесть перерыв, заверши визит и открой следующий после перерыва. Координаты и видео не сохраняются.')
+ help('Новый день для визитов начинается в 02:00 по Самарканду, для отчётов из Telegram — в 01:00. Чтобы учесть перерыв, заверши визит и открой следующий после перерыва. Координаты и видео не сохраняются.')
 }
 function schedule(){
  const x=curPerson(),s=x.schedule.find(t=>t.date===chosenDay)
@@ -447,12 +449,14 @@ function compose(){
 function paste(){
  const x=curPerson()
  if(!x)return emptyMonth()
- const date=draftReport?.date||(workingDay().startsWith(month)?workingDay():lastDay()<d.today?lastDay():d.today)
+ const accountingDay=reportDay()
+ const date=draftReport?.date||(accountingDay.startsWith(month)?accountingDay:lastDay()<d.today?lastDay():d.today)
  const raw=draftReport?.text||''
  const prior=x.reports.find(r=>r.date===date&&r.source==='daily')||x.pending.find(t=>t.date===date)?.values
  const parsed=draftReport?.values
  return '<h1>Отчёт из Telegram</h1><form id="paste">'+pickEmployee()+
- field('importDate','Дата смены',date,'date','required min="'+firstDay()+'" max="'+(lastDay()<d.today?lastDay():d.today)+'"')+
+ field('importDate','Дата отчёта',date,'date','required min="'+firstDay()+'" max="'+(lastDay()<d.today?lastDay():d.today)+'"')+
+ help('По Самарканду сообщения с 00:00 до 00:59 относятся к предыдущему дню. С 01:00 начинается новый день. При вставке проверь дату отправки.')+
  '<label>Текст сообщения<textarea required rows="5" maxlength="4096" name="text" placeholder="ЕСС 20 МИТ 4 ЕА — Часы 6:30">'+esc(raw)+'</textarea></label>'+
  submit('Распознать отчёт')+'</form>'+(!parsed?help('Вставь текст из группы. Проверь цифры перед сохранением. Прочерк означает ноль. Отсутствующее поле останется пустым.'):'<div id="parsed"><h2>Проверь данные</h2><div class="card">'+
  row(esc(x.name),ru(date))+'<table><tr><th>KPI</th><th>Было</th><th>В тексте</th><th>Станет</th></tr>'+keys.map(k=>'<tr><td>'+labels[k]+'</td><td>'+fmt(prior?.[k])+'</td><td>'+fmt(parsed[k])+'</td><td>'+fmt(parsed[k]??prior?.[k])+'</td></tr>').join('')+'</table></div>'+
@@ -526,7 +530,16 @@ function actions(k,v,i){
    const place=me().schedule.find(t=>t.date===workingDay())?.place||''
    return pop('<h2>'+({start:'Начать работу',move:'Переход на точку',stop:'Завершить визит'})[v]+'</h2><form id="mark" data-event="'+v+'">'+(v==='stop'?'Визит будет закрыт по времени сервера.':field('place','Название точки',v==='start'?place:'','text','maxlength="90" required'))+submit('Подтвердить')+'</form>')
  }
- if(k==='paste'&&admin()){if(firstDay()>d.today)return toast('Этот месяц ещё не начался');id=v||d.list[0]?.id;draftReport=i?{date:i}:null;return go('paste')}
+ if(k==='paste'&&admin()){
+   if(firstDay()>d.today)return toast('Этот месяц ещё не начался')
+   id=v||d.list[0]?.id;draftReport=i?{date:i}:null
+   const day=reportDay()
+   if(!i&&month===d.today.slice(0,7)&&day<firstDay()){
+     month=day.slice(0,7);clearState();id=v||''
+     return load({action:'dashboard'},'paste','До 01:00 отчёт относится к прошлому месяцу')
+   }
+   return go('paste')
+ }
  if(k==='acceptReport'&&admin()&&draftReport?.values){
    const t=draftReport
    return load({action:'import',id:t.id,date:t.date,text:t.text,revision:t.revision},'team','Отчёт сохранён')

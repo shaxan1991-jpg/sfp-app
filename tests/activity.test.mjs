@@ -19,6 +19,31 @@ test('Samarkand workday rolls at 02:00, including a month boundary',()=>{
  assert.equal(workDate(Date.parse('2027-01-01T01:59:59+05:00')/1000),'2026-12-31')
  assert.equal(workDate(Date.parse('2027-01-01T02:00:00+05:00')/1000),'2027-01-01')
 })
+const unix=s=>Date.parse(s+'+05:00')/1000
+test('Telegram reports have a one-hour midnight grace period in Samarkand',()=>{
+ for(const [sent,expected] of [
+  ['2026-12-31T23:59:59','2026-12-31'],['2027-01-01T00:00:00','2026-12-31'],
+  ['2027-01-01T00:59:59','2026-12-31'],['2027-01-01T01:00:00','2027-01-01'],
+  ['2027-01-01T01:59:59','2027-01-01'],['2027-01-01T02:00:00','2027-01-01'],
+  ['2028-03-01T00:33:00','2028-02-29']
+ ]){
+  const date=unix(sent)
+  assert.equal(workDate(date,'report'),expected)
+  const {cmd}=evt({date,text:'ЕСС 20 МИТ 4 ЕА 1 Часы 6:30'})
+  assert.equal(cmd.month,expected.slice(0,7))
+ }
+})
+test('edits retain initial date and the report cutoff does not affect attendance',()=>{
+ const date=unix('2027-01-01T00:50:00'),edit_date=unix('2027-01-01T01:10:00')
+ const edited=evt({date,edit_date,text:'ЕСС 21'},true).cmd
+ assert.equal(edited.timestamp,date)
+ assert.equal(edited.updated,edit_date)
+ assert.equal(edited.month,'2026-12')
+ assert.equal(evt({date:edit_date,text:'ECC 20 MEET 4'}).cmd.month,'2027-01')
+ for(const msg of [{text:'Закончил работу'},{location:{live_period:20}},{video_note:{}}]){
+  assert.equal(evt({...msg,date:edit_date}).cmd.month,'2026-12')
+ }
+})
 test('Telegram uses bound sender and configured chat, edits are cumulative',()=>{
  const r=evt({text:'ECC 20 MEET 4 EA 1 Часы 6:30'})
  assert.equal(r.principal,'tg:99999:987')

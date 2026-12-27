@@ -98,7 +98,16 @@ grant execute on function sfp_test.remind(timestamptz) to service_role;
 alter function public.sfp_test_request(text,jsonb) set schema sfp_test;
 alter function sfp_test.sfp_test_request(text,jsonb) rename to base_v2;
 
-create function public.sfp_test_request(principal text,cmd jsonb)
+-- Only report messages have the 01:00 cutoff. Visits and signals keep 02:00.
+create or replace function sfp_test.event_day(sent_at timestamptz, event_type text)
+returns date language sql stable security invoker set search_path='' as $$
+ select ((sent_at at time zone 'Asia/Tashkent') -
+   case when event_type='report' then interval '1 hour' else interval '2 hours' end)::date
+$$;
+revoke all on function sfp_test.event_day(timestamptz,text) from public,anon,authenticated;
+grant execute on function sfp_test.event_day(timestamptz,text) to service_role;
+
+create or replace function public.sfp_test_request(principal text,cmd jsonb)
 returns jsonb language plpgsql security invoker set search_path='' as $$
 declare
  m sfp_test.members%rowtype;
@@ -202,7 +211,7 @@ begin
     if op<>'import' then
      select id,code into strict emp,emp_code from sfp_test.employees where active and id=m.employee_id;
     end if;
-    day0:=case when op='import' then (cmd->>'date')::date else ((event_at at time zone 'Asia/Tashkent')-interval '2 hours')::date end;
+    day0:=case when op='import' then (cmd->>'date')::date else sfp_test.event_day(event_at,act) end;
     if op='mark' and act not in ('start','stop','move') then return '{"error":"DENIED"}';end if;
     if op='import' and act<>'report' then return '{"error":"DENIED"}';end if;
     if is_hook then

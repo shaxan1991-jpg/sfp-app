@@ -32,14 +32,16 @@ export function parseReport(raw){
  check(Object.keys(values).length>0)
  return values
 }
-export const workDate=seconds=>new Date((seconds+3*3600)*1000).toISOString().slice(0,10)
+// The local reporting day and the visit day close at different times.
+const samarkand=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tashkent',year:'numeric',month:'2-digit',day:'2-digit'})
+export const workDate=(seconds,event='visit')=>samarkand.format((seconds-(event==='report'?3600:7200))*1000)
 export function telegramEvent(update,bot,group){
  const m=update?.edited_message||update?.message
  if(!/^\d{5,15}$/.test(bot)||!/^-\d+$/.test(group)||!m||String(m.chat?.id)!==group||!['group','supergroup'].includes(m.chat?.type))return null
  if(!Number.isSafeInteger(m.from?.id)||m.from.id<=0||m.from.is_bot||m.sender_chat||m.forward_origin||m.forward_date||m.is_automatic_forward)return null
  if(!Number.isSafeInteger(update.update_id)||!Number.isSafeInteger(m.date)||m.date<1||m.date>4102444800)return null
  const text=(m.text||m.caption||'').trim()
- const cmd={action:'hook',month:workDate(m.date).slice(0,7),eventKey:bot+'/'+update.update_id,timestamp:m.date,updated:m.edit_date||m.date}
+ const cmd={action:'hook',eventKey:bot+'/'+update.update_id,timestamp:m.date,updated:m.edit_date||m.date}
  if(m.location||m.venue){cmd.event=m.location?.live_period?'live':'geo'}
  else if(m.video_note||m.video)cmd.event='video'
  else if(!update.edited_message&&/^(?:начал[аи]?|начало)\s+работ[уы]\s*[.!✅]*$/iu.test(text))cmd.event='start'
@@ -50,6 +52,8 @@ export function telegramEvent(update,bot,group){
   if(Object.keys(cmd.values).length<2&&!/отч[её]т|итог|поправка|исправлен|закончил/iu.test(text)&&!update.edited_message)return null
   cmd.event='report'
  }
+ // An edit still belongs to the original message's reporting date.
+ cmd.month=workDate(m.date,cmd.event).slice(0,7)
  return {principal:'tg:'+bot+':'+m.from.id,cmd}
 }
 export function validateActivity(c,{code,date,uuid,int,str,num}){
