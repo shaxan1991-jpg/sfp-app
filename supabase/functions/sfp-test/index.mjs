@@ -61,7 +61,8 @@ export async function handle(req,env,db=rpc) {
       const actor=await identity(req,env)
       const raw=await req.text()
       if(raw.length>256)return fail('INVALID',400)
-      return json(await setup(actor,JSON.parse(raw),env,pair))
+      const readSecret=principal=>database(env,'sfp_test_pair_key',{principal})
+      return json(await setup(actor,JSON.parse(raw),env,pair,undefined,readSecret))
     }catch(e){
       const code={AUTH:401,DENIED:403,CONFLICT:409,INVALID:400}
       if(Object.hasOwn(code,e.message))return fail(e.message,code[e.message])
@@ -100,5 +101,3 @@ export async function handle(req,env,db=rpc) {
   }
 }
 if(typeof Deno!=='undefined')Deno.serve(req=>handle(req,k=>Deno.env.get(k)))
-
-

@@ -77,3 +77,32 @@ test('private link, group link and report events are scoped and discarded when f
  assert.equal(calls[3].room,'-8')
  assert.equal(calls[3].sender,'871')
 })
+test('server-only Vault fallback runs only after owner verification and respects rotation',async()=>{
+ let reads=0
+ const readSecret=async owner=>{assert.equal(owner,actor);reads++;return token}
+ const get=key=>key==='SUPABASE_URL'?env(key):undefined
+ const state={...base,bot:String(me.id)}
+ const api=async(t,method)=>{assert.equal(t,token);return method==='getMe'?me:{url:hook}}
+ const check=(e,db)=>setup(actor,{action:'status'},e,db,api,readSecret)
+ await assert.rejects(check(get,async()=>({error:'DENIED'})),/DENIED/)
+ assert.equal(reads,0)
+ const r=await check(get,async()=>state)
+ assert.equal(r.phase,'ready')
+ assert.equal(reads,1)
+ assert.ok(!JSON.stringify(r).includes(token))
+ assert.equal((await check(env,async()=>state)).phase,'ready')
+ assert.equal(reads,1)
+ await assert.rejects(setup(actor,{action:'key'},get,async()=>state,api,readSecret),/INVALID/)
+ assert.equal(reads,1)
+})
+test('TEST reports from a group switch dates at 01:00 Samarkand across a year boundary',async()=>{
+ const calls=[]
+ const db=async(_,cmd)=>{calls.push(cmd);return {accepted:true}}
+ const start=Date.parse('2027-01-01T01:00:00+05:00')/1000
+ for(const date of [start-1,start]){
+  const group={date,chat:{id:-77,type:'group',title:'SFP TEST'},text:'/report@SFP_Samarkand_V2_Test_bot ECC 20 MEET 4 EA 1 Часы 6:30'}
+  assert.deepEqual(await receive(request(group),db),{ok:true})
+ }
+ assert.deepEqual(calls.map(v=>v.event.month),['2026-12','2027-01'])
+ assert.ok(calls.every(v=>v.event.values.h===6.5))
+})

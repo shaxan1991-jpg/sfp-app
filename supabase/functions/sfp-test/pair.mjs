@@ -13,7 +13,7 @@ async function api(token,method,params){
  if(!body.ok)fail('TG_UNAVAILABLE')
  return body.result
 }
-export async function setup(actor,command,env,rpc,call=api){
+export async function setup(actor,command,env,rpc,call=api,readSecret){
  assert(actor.startsWith('lab:'),'DENIED')
  const {action,proof}=command
  assert(['status','enable','private','group','unlink'].includes(action))
@@ -27,7 +27,8 @@ export async function setup(actor,command,env,rpc,call=api){
  if(action==='unlink')state=await checked({action:'unlink'})
  const result=(phase,extra={})=>({ok:true,role:'ADMIN',phase,paired:state.paired,grouped:state.grouped,lastReport:state.lastReport,
    lastGroupReport:state.lastGroupReport,...extra})
- const token=env('SFP_TEST_BOT_TOKEN')
+ // Only consult the server's dedicated Vault fallback after checking owner access.
+ const token=env('SFP_TEST_BOT_TOKEN')||await readSecret?.(actor)
  if(!token)return result('missing')
  if(!/^\d{5,15}:[\w-]{30,}$/.test(token))return result('invalid')
  let me,wh
