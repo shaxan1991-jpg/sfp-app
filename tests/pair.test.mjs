@@ -132,3 +132,37 @@ test('plain reply from TEST group reaches normal daily report parser without a p
  assert.deepEqual(received.event.values,{ecc:25,meet:5,ea:2,h:7})
  assert.deepEqual(result,{ok:true})
 })
+test('ordinary group report carries a distinct marker, without text, only for full standalone input',async()=>{
+ const chat={id:-8,type:'group',title:'SFP TEST'}
+ const text='ECC 30\nMEET 6\nEA 3\nЧасы 7:30'
+ const collect=async(extra={},edit=false)=>{
+  const r=request({chat,text,...extra})
+  const {message}=await r.json()
+  const input=new Request('https://example.org/receive',{method:'POST',headers:r.headers,body:JSON.stringify({update_id:55,[edit?'edited_message':'message']:message})})
+  let item
+  const response=await receive(input,async(_,q)=>{item=q;return {accepted:true}})
+  assert.deepEqual(response,{ok:true})
+  return item
+ }
+ const plain=await collect()
+ assert.equal(plain.standalone,true)
+ assert.deepEqual(plain.event.values,{ecc:30,meet:6,ea:3,h:7.5})
+ assert.ok(!JSON.stringify(plain).includes('ECC'))
+ for(const changes of [{reply_to_message:{message_id:11}},{text:'/report@SFP_Samarkand_V2_Test_bot '+text},{text:'ECC 10 MEET 7'},{text:'@Someone '+text},{entities:[{type:'mention'}]}]){
+   assert.equal((await collect(changes)).standalone,false)
+ }
+ assert.equal((await collect({edit_date:timestamp+10},true)).standalone,false)
+ for(const changes of [{text:'План на завтра '+text},{text:'Пример: '+text},{text:text+'?'},{forward_origin:{}},{from:{is_bot:true,id:77}},{via_bot:{id:77}},{chat:{...chat,title:'Чужая группа'}}]){
+   assert.equal(await collect(changes),undefined)
+ }
+})
+test('owner sees the last plain report separately, without chat or account ids',async()=>{
+ const state={paired:true,grouped:true,bot:String(me.id),room:'-888',account:'67890',lastGroupReport:'2026-12-27T07:04:41Z',lastPlainReport:null}
+ const read=()=>setup(actor,{action:'status'},env,async()=>state,async(t,method)=>method==='getMe'?{...me,can_read_all_group_messages:true}:{url:hook})
+ const initial=await read()
+ assert.equal(initial.readAll,true)
+ assert.equal(initial.lastPlainReport,null)
+ assert.ok(!('room' in initial)&&!('account' in initial))
+ state.lastPlainReport='2026-12-27T07:14:30Z'
+ assert.equal((await read()).lastPlainReport,state.lastPlainReport)
+})

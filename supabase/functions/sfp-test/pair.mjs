@@ -26,7 +26,7 @@ export async function setup(actor,command,env,rpc,call=api,readSecret){
  let state=await checked({action:'state'})
  if(action==='unlink')state=await checked({action:'unlink'})
  const result=(phase,extra={})=>({ok:true,role:'ADMIN',phase,paired:state.paired,grouped:state.grouped,lastReport:state.lastReport,
-   lastGroupReport:state.lastGroupReport,...extra})
+   lastGroupReport:state.lastGroupReport,lastPlainReport:state.lastPlainReport??null,...extra})
  // Only consult the server's dedicated Vault fallback after checking owner access.
  const token=env('SFP_TEST_BOT_TOKEN')||await readSecret?.(actor)
  if(!token)return result('missing')
@@ -100,9 +100,17 @@ export async function receive(req,rpc){
        reply_markup:{force_reply:true,selective:true,input_field_placeholder:'ECC … MEET … EA … Часы …'}}
    }
  }
+ const source=(m.text||m.caption||'').trim()
  const cmd=parseLabUpdate(update)
  if(!cmd)return ignore
- const out=await rpc(actor,{action:'event',sender,room,update:String(update.update_id),event:cmd})
+ const groupText=!dm&&cmd.event==='report'&&!source.startsWith('/')&&!m.reply_to_message&&!m.external_reply
+ // With full delivery enabled the group can also contain plans, questions and examples.
+ if(groupText&&(m.via_bot||source.includes('?')||/(?:^|\s)(?:план(?:ы|ируем)?|пример|образец|завтра|прогноз|требуется)(?:$|[\s:,.!])/iu.test(source)))return ignore
+ const entities=m.entities||m.caption_entities||[]
+ const standalone=groupText&&!update.edited_message&&!m.quote&&!m.is_topic_message&&
+   !entities.some(e=>['mention','text_mention','bot_command'].includes(e.type))&&!source.includes('@')&&
+   ['ecc','meet','ea','h'].every(key=>Object.hasOwn(cmd.values,key))
+ const out=await rpc(actor,{action:'event',sender,room,update:String(update.update_id),event:cmd,standalone})
  if(!dm||out.error==='DENIED'||out.error==='CONFLICT')return ignore
  if(out.error==='INVALID')return {method:'sendMessage',chat_id:room,text:'Проверь дату и наличие плана на месяц в тестовом кабинете.'}
  if(out.accepted&&cmd.event==='report'&&!update.edited_message)return {method:'sendMessage',chat_id:room,text:'Тестовое сообщение получено. Проверь итог или недостающие поля в карточке T01.'}
