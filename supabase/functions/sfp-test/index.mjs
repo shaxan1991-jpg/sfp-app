@@ -54,7 +54,7 @@ export async function handle(req,env,db=rpc) {
   const route=new URL(req.url).pathname.split('/').pop()
   if(route==='setup'||route==='receive'){
     if(origin)return fail('DENIED',403)
-    const pair=(principal,cmd)=>database(env,'sfp_test_pair',{principal,cmd})
+    const pair=(principal,cmd)=>database(env,cmd.action==='prompt'?'sfp_test_report_prompt':'sfp_test_pair',{principal,cmd})
     try{
       if(route==='receive')return json(await receive(req,pair))
       if(!req.headers.has('x-sfp-lab')||req.headers.has('x-sfp-init'))return fail('AUTH',401)

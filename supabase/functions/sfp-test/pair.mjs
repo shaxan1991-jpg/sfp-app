@@ -86,6 +86,20 @@ export async function receive(req,rpc){
    if(!out?.linked||!dm)return ignore
    return {method:'sendMessage',chat_id:room,text:'Тестовый профиль T01 подключён. Для проверки отправь учебный отчёт, например «ECC 20 MEET 4 EA 1 Часы 6:30».',reply_markup:{inline_keyboard:[[{text:'Открыть закрытый кабинет',url:'https://sfp-samarkand-lab.shaxan-1312.chatgpt.site/'}]]}}
  }
+ // In privacy mode a direct reply to the bot can carry plain report text.
+ // Only an explicit, standalone request from the bound member opens a reply.
+ if(!dm&&typeof m.text==='string'&&m.text.trim().startsWith('/')){
+   const text=m.text.trim()
+   if(!/^\/report(?:@SFP_Samarkand_V2_Test_bot)?(?:\s|$)/i.test(text))return ignore
+   if(!/\s/.test(text)){
+     if(update.edited_message||!Number.isSafeInteger(m.message_id)||m.message_id<1||!Number.isSafeInteger(m.date))return ignore
+     const out=await rpc(actor,{action:'prompt',sender,room,update:String(update.update_id),timestamp:m.date})
+     if(out?.allowed!==true)return ignore
+     return {method:'sendMessage',chat_id:room,reply_parameters:{message_id:m.message_id},
+       text:'Ответь на это сообщение. Укажи ECC, MEET, EA и часы за день.',
+       reply_markup:{force_reply:true,selective:true,input_field_placeholder:'ECC … MEET … EA … Часы …'}}
+   }
+ }
  const cmd=parseLabUpdate(update)
  if(!cmd)return ignore
  const out=await rpc(actor,{action:'event',sender,room,update:String(update.update_id),event:cmd})

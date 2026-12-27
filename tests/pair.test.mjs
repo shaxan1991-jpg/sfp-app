@@ -106,3 +106,29 @@ test('TEST reports from a group switch dates at 01:00 Samarkand across a year bo
  assert.deepEqual(calls.map(v=>v.event.month),['2026-12','2027-01'])
  assert.ok(calls.every(v=>v.event.values.h===6.5))
 })
+test('bare report opens a selective reply only for a verified group request',async()=>{
+ const cmd={text:'/report@SFP_Samarkand_V2_Test_bot',message_id:90,chat:{id:-8,type:'group',title:'SFP TEST'}}
+ let article
+ const prompt=await receive(request(cmd),async(_,value)=>{article=value;return {allowed:true}})
+ assert.deepEqual(article,{action:'prompt',sender:'871',room:'-8',update:'7',timestamp})
+ assert.equal(prompt.method,'sendMessage')
+ assert.deepEqual(prompt.reply_parameters,{message_id:90})
+ assert.equal(prompt.reply_markup.selective,true)
+ assert.equal(prompt.reply_markup.force_reply,true)
+ assert.equal(prompt.chat_id,'-8')
+ assert.ok(!/T01|871|https/.test(JSON.stringify(prompt)))
+ assert.deepEqual(await receive(request({...cmd,text:'/report'}),async()=>({allowed:false})),{ok:true})
+ const unexpected=()=>assert.fail('No database calls expected')
+ for(const variant of [{text:'/report@otherbot ECC 5 EA 1'},{forward_origin:{}},{sender_chat:{}},{message_id:0},{chat:{id:-2,title:'Other',type:'group'}}]){
+  assert.deepEqual(await receive(request({...cmd,...variant}),unexpected),{ok:true})
+ }
+})
+test('plain reply from TEST group reaches normal daily report parser without a public response',async()=>{
+ const msg={text:'ECC 25\nMEET 5\nEA 2\nЧасы 7',message_id:91,reply_to_message:{message_id:90,from:{is_bot:true}},chat:{id:-8,type:'group',title:'SFP TEST'}}
+ let received
+ const result=await receive(request(msg),async(_,value)=>{received=value;return {accepted:true}})
+ assert.equal(received.action,'event')
+ assert.equal(received.room,'-8')
+ assert.deepEqual(received.event.values,{ecc:25,meet:5,ea:2,h:7})
+ assert.deepEqual(result,{ok:true})
+})
