@@ -589,10 +589,28 @@ function render(){
  const views={home,card,...(staff()?{tasks:myTasks}:{}),...(!staff()?{team:roster,diff:diffPage}:{}),...(!viewer()?{learn,quiz,calendar,profile:passport,library,material}:{}),...(admin()?{annual:byYear,reports,assign:assignment,create:createExam,paste,manager,compose,schedule,attendance}:{})}
  if(!Object.hasOwn(views,page))page='home'
  app.innerHTML=header+views[page]()+'<div class="legal">'+(lab?'Закрытый тест · Условные данные<br>':'Тестовая версия · ')+time(d.now)+' · Самарканд</div>'
- if(page==='quiz'&&!viewer()&&activeExam())statTimer=setTimeout(()=>{if(!modal.open&&!busy)load({action:'dashboard'},page,'',true)},7000)
- if(['home','learn','tasks'].includes(page)&&staff()&&!document.hidden)statTimer=setTimeout(()=>{if(!modal.open&&!busy)load({action:'dashboard'},page,'',true)},30000)
+ scheduleRefresh()
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(statTimer);else if(d&&['home','quiz','learn','tasks'].includes(page)&&!modal.open)load({action:'dashboard'},page,'',true)})
+function refreshDelay(resume=false){
+ if(!d||document.hidden)return 0
+ if(page==='quiz'&&!viewer()&&activeExam())return 7000
+ if(['home','card','team','diff','profile'].includes(page))return 30000
+ if(staff()&&['learn','tasks'].includes(page))return 30000
+ return resume&&['learn','quiz'].includes(page)?30000:0
+}
+function scheduleRefresh(resume=false){
+ clearTimeout(statTimer)
+ const delay=refreshDelay(resume)
+ if(delay)statTimer=setTimeout(()=>refreshDashboard(resume),resume?0:delay)
+}
+async function refreshDashboard(resume){
+ if(!refreshDelay(resume))return
+ if(busy||modal.open)return scheduleRefresh()
+ const screen=page
+ try{await load({action:'dashboard'},screen,'',true)}
+ finally{if(page===screen)scheduleRefresh()}
+}
+document.addEventListener('visibilitychange',()=>scheduleRefresh(true))
 document.addEventListener('click',e=>{
  const b=e.target.closest('button[data-a]')
  if(!b||busy)return
