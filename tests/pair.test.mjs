@@ -166,3 +166,57 @@ test('owner sees the last plain report separately, without chat or account ids',
  state.lastPlainReport='2026-12-27T07:14:30Z'
  assert.equal((await read()).lastPlainReport,state.lastPlainReport)
 })
+test('admin issues per-profile tickets only for a paired group and returns safe metadata',async()=>{
+ const calls=[]
+ const state={bot:String(me.id),grouped:true,paired:true,peers:[{profile:'T02',account:'sensitive',status:'invited'}]}
+ const access=cmd=>setup(actor,cmd,env,async(_,q)=>{calls.push(q);return state},async(t,m)=>m==='getMe'?me:{url:hook})
+ for(const profile of ['T01','T05','ADMIN',null,['T02']])await assert.rejects(access({action:'peer',profile}),/INVALID/)
+ const result=await access({action:'peer',profile:'T02'})
+ assert.match(result.code,/^s_[0-9a-f]{48}$/)
+ assert.equal(result.profile,'T02')
+ assert.match(calls.at(-1).hash,/^[0-9a-f]{64}$/)
+ assert.equal(calls.at(-1).profile,'T02')
+ assert.ok(!JSON.stringify(calls).includes(result.code))
+ assert.ok(!JSON.stringify(result).includes('sensitive'))
+ await access({action:'dropPeer',profile:'T02'})
+ assert.deepEqual(calls.at(-1),{action:'dropPeer',profile:'T02'})
+ state.grouped=false
+ await assert.rejects(access({action:'peer',profile:'T02'}),/CONFLICT/)
+})
+test('extra profiles redeem privately and get no coordinator links or T01 attribution',async()=>{
+ const text='/start s_'+'e'.repeat(48)
+ const claims=[]
+ const db=async(_,q)=>{claims.push(q);return {linked:true,profile:'T02'}}
+ const group={chat:{type:'group',title:'SFP TEST',id:-40}}
+ assert.deepEqual(await receive(request({text,...group}),db),{ok:true})
+ assert.deepEqual(await receive(request({text,forward_origin:{}}),db),{ok:true})
+ assert.equal(claims.length,0)
+ const msg=await receive(request({text}),db)
+ assert.equal(claims[0].purpose,'peer')
+ assert.equal(claims[0].room,claims[0].sender)
+ assert.ok(!JSON.stringify(claims).includes(text))
+ assert.match(msg.text,/T02/)
+ assert.doesNotMatch(JSON.stringify(msg),/T01|https|reply_markup/)
+ const denied=await receive(request({text}),async()=>({error:'DENIED'}))
+ assert.doesNotMatch(denied.text,/T02|зарезервирован/)
+ const saved=await receive(request({text:'ECC 12 MEET 3 EA 1 Часы 5:30'}),async()=>({accepted:true,profile:'T02'}))
+ assert.doesNotMatch(saved.text,/T01/)
+})
+test('simultaneous reports retain the Telegram sender even if the text names the other profile',async()=>{
+ const bySender=new Map()
+ const once=async (id,update_id,text)=>{
+  const message={chat:{id:-8,type:'group',title:'SFP TEST'},from:{id},date:timestamp,text}
+  const r=new Request('https://example.org/receive',{method:'POST',headers:request({}).headers,body:JSON.stringify({update_id,message})})
+  return receive(r,async(_,cmd)=>{
+   await new Promise(resolve=>setTimeout(resolve,id===101?10:0))
+   assert.equal(cmd.profile,undefined)
+   assert.equal(cmd.room,'-8')
+   assert.equal(cmd.update,String(update_id))
+   bySender.set(cmd.sender,cmd.event.values)
+   return {accepted:true}
+  })
+ }
+ await Promise.all([once(101,81,'T02 ECC 30 MEET 6 EA 3 Часы 7:30'),once(102,82,'T01 ECC 12 MEET 3 EA 1 Часы 5:30')])
+ assert.deepEqual(bySender.get('101'),{ecc:30,meet:6,ea:3,h:7.5})
+ assert.deepEqual(bySender.get('102'),{ecc:12,meet:3,ea:1,h:5.5})
+})

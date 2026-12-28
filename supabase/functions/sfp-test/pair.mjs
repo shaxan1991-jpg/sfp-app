@@ -15,8 +15,10 @@ async function api(token,method,params){
 }
 export async function setup(actor,command,env,rpc,call=api,readSecret){
  assert(actor.startsWith('lab:'),'DENIED')
- const {action,proof}=command
- assert(['status','enable','private','group','unlink'].includes(action))
+ const {action,proof,profile}=command
+ assert(['status','enable','private','group','unlink','peer','dropPeer'].includes(action))
+ const peer=action==='peer'||action==='dropPeer'
+ if(peer)assert(typeof profile==='string'&&/^T0[234]$/.test(profile))
  const checked=async cmd=>{
   const r=await rpc(actor,cmd)
   if(r?.error)fail(r.error)
@@ -25,8 +27,14 @@ export async function setup(actor,command,env,rpc,call=api,readSecret){
  }
  let state=await checked({action:'state'})
  if(action==='unlink')state=await checked({action:'unlink'})
+ if(peer)assert(state.paired&&state.grouped,'CONFLICT')
+ if(action==='dropPeer')state=await checked({action,profile})
+ const peers=()=>Array.isArray(state.peers)?state.peers.filter(p=>/^T0[234]$/.test(p.profile)).map(p=>({
+  profile:p.profile,status:p.status,expires:p.expires,lastReport:p.lastReport,
+  lastGroupReport:p.lastGroupReport,lastPlainReport:p.lastPlainReport
+ })):[]
  const result=(phase,extra={})=>({ok:true,role:'ADMIN',phase,paired:state.paired,grouped:state.grouped,lastReport:state.lastReport,
-   lastGroupReport:state.lastGroupReport,lastPlainReport:state.lastPlainReport??null,...extra})
+   lastGroupReport:state.lastGroupReport,lastPlainReport:state.lastPlainReport??null,peers:peers(),...extra})
  // Only consult the server's dedicated Vault fallback after checking owner access.
  const token=env('SFP_TEST_BOT_TOKEN')||await readSecret?.(actor)
  if(!token)return result('missing')
@@ -54,6 +62,11 @@ export async function setup(actor,command,env,rpc,call=api,readSecret){
    return active()
  }
  if(!current)return result(wh.url?'switch':'available',{proof:fingerprint})
+ if(action==='peer'){
+   const code='s_'+random(24)
+   state=await checked({action,bot,profile,hash:await hash(code)})
+   return {...active(),code,profile,expires:state.expires}
+ }
  if(action==='private'||action==='group'){
    if(action==='group')assert(me.can_join_groups,'DENIED')
    const code=(action==='private'?'p_':'g_')+random(24)
@@ -78,11 +91,16 @@ export async function receive(req,rpc){
  const sender=String(m.from.id),room=String(m.chat.id),dm=m.chat.type==='private'&&room===sender
  if(!dm&&(!['group','supergroup'].includes(m.chat.type)||m.chat.title?.trim().toUpperCase()!=='SFP TEST'))return ignore
  const actor='hook:'+await hash(secret)
- const match=typeof m.text==='string'&&m.text.trim().match(/^\/start(?:@SFP_Samarkand_V2_Test_bot)?\s+([pg]_[a-f0-9]{48})$/i)
+ const match=typeof m.text==='string'&&m.text.trim().match(/^\/start(?:@SFP_Samarkand_V2_Test_bot)?\s+([pgs]_[a-f0-9]{48})$/i)
  if(match&&!update.edited_message){
    const code=match[1]
-   if(dm!==code.startsWith('p_'))return ignore
-   const out=await rpc(actor,{action:'redeem',sender,room,purpose:dm?'private':'group',hash:await hash(code)})
+   if(dm===code.startsWith('g_'))return ignore
+   const peer=code.startsWith('s_')
+   const out=await rpc(actor,{action:'redeem',sender,room,purpose:peer?'peer':dm?'private':'group',hash:await hash(code)})
+   if(peer){
+     if(!out?.linked||!/^T0[234]$/.test(out.profile))return {method:'sendMessage',chat_id:room,text:'Ссылка недоступна для этого аккаунта. Открой её с другого учебного аккаунта или попроси новую ссылку.'}
+     return {method:'sendMessage',chat_id:room,text:'Профиль '+out.profile+' зарезервирован на 10 минут. Отправь в группу SFP TEST обычное сообщение со своего аккаунта. Например,\n\nECC 12\nMEET 3\nEA 1\nЧасы 5:30\n\nПервый полный отчёт завершит подключение.'}
+   }
    if(!out?.linked||!dm)return ignore
    return {method:'sendMessage',chat_id:room,text:'Тестовый профиль T01 подключён. Для проверки отправь учебный отчёт, например «ECC 20 MEET 4 EA 1 Часы 6:30».',reply_markup:{inline_keyboard:[[{text:'Открыть закрытый кабинет',url:'https://sfp-samarkand-lab.shaxan-1312.chatgpt.site/'}]]}}
  }
@@ -113,7 +131,7 @@ export async function receive(req,rpc){
  const out=await rpc(actor,{action:'event',sender,room,update:String(update.update_id),event:cmd,standalone})
  if(!dm||out.error==='DENIED'||out.error==='CONFLICT')return ignore
  if(out.error==='INVALID')return {method:'sendMessage',chat_id:room,text:'Проверь дату и наличие плана на месяц в тестовом кабинете.'}
- if(out.accepted&&cmd.event==='report'&&!update.edited_message)return {method:'sendMessage',chat_id:room,text:'Тестовое сообщение получено. Проверь итог или недостающие поля в карточке T01.'}
+ if(out.accepted&&cmd.event==='report'&&!update.edited_message)return {method:'sendMessage',chat_id:room,text:'Тестовое сообщение получено. Проверь итог или недостающие поля в своей учебной карточке.'}
  return ignore
 }
 function parseLabUpdate(update){
