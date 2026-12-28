@@ -60,7 +60,8 @@ const vector=fn=>Object.fromEntries(fields.map(k=>[k,Math.round(fn(k)*100)/100])
 const pick=x=>vector(k=>x[k])
 const sum=rows=>vector(k=>rows.reduce((a,r)=>a+r[k],0))
 const diff=(a,b)=>vector(k=>a[k]-b[k])
-const le=(v,n,days)=>vector(k=>k==='ea'?+(v[k]*(days/n)).toFixed(1):Math.round(v[k]*(days/n)))
+// At month end there are no days left to project. Keep the reported hours exactly.
+const le=(v,n,days)=>n===days?pick(v):vector(k=>k==='ea'?+(v[k]*(days/n)).toFixed(1):Math.round(v[k]*(days/n)))
 export function salary(v,p,g){
   const r=k=>p[k]>0?v[k]/p[k]:0
   const uncappedEa=r('ecc')>=1 && r('meet')>=1

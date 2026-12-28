@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {createContext,runInContext} from 'node:vm'
-import {project} from '../supabase/functions/sfp-test/engine.mjs'
+import {project,validate} from '../supabase/functions/sfp-test/engine.mjs'
 
 const html=readFileSync(new URL('../test.html',import.meta.url),'utf8')
 const script=html.split('<script>').at(-1).split('</script>')[0]
@@ -468,4 +468,46 @@ test('next January allows a plan and grade but no reports or actual threshold re
  assert.match(app.innerHTML,/max="2026-04-15"/)
  click('edit:T01')
  assert.match(app.innerHTML,/name="T01yap"/)
+})
+
+test('a prior-month official cut keeps fractional hours and belongs to its reporting month, even after New Year',async()=>{
+ for(const day of ['01','15','31']){
+  const {raw,run,context,app,click,calls,listeners}=await client('ADMIN')
+  raw.today='2027-01-'+day
+  raw.now=raw.today+'T06:00:00Z'
+  raw.revision=12
+  raw.roster[0].reports=[
+   {date:'2026-12-27',ecc:75,meet:8,ea:3,h:35,source:'official'},
+   {date:'2026-12-31',ecc:4,meet:1,ea:0,h:4.5,source:'daily'},
+   {date:'2027-01-01',ecc:3,meet:1,ea:1,h:6,source:'daily'}
+  ]
+  await run("month='2027-01';load()")
+  const view=month=>project(raw,{month,action:'dashboard'}).list[0]
+  const jan=view('2027-01')
+  const form={month:'2026-12',date:'2026-12-31',T01ecc:'97',T01meet:'10',T01ea:'5',T01h:'39,5'}
+  context.FormData=class {
+   getAll(k){return k==='selected'?['T01']:[]}
+   get(k){return form[k]??null}
+  }
+  const submit=id=>listeners.submit({preventDefault(){},target:{id}})
+  await submit('month')
+  click('reports')
+  assert.match(app.innerHTML,/name="date"[^>]+value="2026-12-31"/)
+  await submit('rows')
+  const body=calls.at(-1)
+  validate(body)
+  assert.deepEqual(body,{month:'2026-12',action:'reports',source:'official',date:form.date,revision:12,
+   rows:[{id:'T01',ecc:97,meet:10,ea:5,h:39.5}]})
+  raw.roster[0].reports.push({...body.rows[0],source:body.source,date:body.date})
+  const final=view('2026-12')
+  assert.equal(final.cut,form.date)
+  assert.deepEqual(final.current,{ecc:97,meet:10,ea:5,h:39.5})
+  assert.deepEqual(final.official,final.current)
+  assert.deepEqual(final.le,final.current)
+  assert.deepEqual(final.forecast,final.official)
+  assert.equal(final.pay.now.total,396)
+  assert.deepEqual(final.pay.forecast,final.pay.now)
+  assert.equal(final.risk.net,final.pay.now.total)
+  assert.deepEqual(view('2027-01'),jan)
+ }
 })
