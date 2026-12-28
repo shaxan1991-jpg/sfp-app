@@ -129,3 +129,77 @@ test('coordinator and observer dashboards refresh without polling during data en
   }
  }
 })
+
+test('attendance filters exclude days off and future starts, show incomplete reports and accept zero totals',async()=>{
+ const {raw,app,click,tick,run}=await client('ADMIN')
+ const date=raw.today
+ raw.roster.push(profile('T03',10),profile('T04',8))
+ raw.ops=[
+  {id:'T01',schedule:[{date,start:'12:00',h:6}],pending:[{date,values:{ecc:0,h:3}},{date:'2026-04-11',values:{h:4}}]},
+  {id:'T02',schedule:[{date,start:'22:00',h:2}]},
+  {id:'T03',visits:[{date,start:'2026-04-15T06:15:00Z',end:'2026-04-15T06:45:00Z'}]}
+ ]
+ raw.roster[2].team='B&B'
+ await tick(30000)
+ click('team')
+ click('attendance')
+ assert.match(app.innerHTML,/Без отчёта · 2/)
+ assert.match(app.innerHTML,/Смена впереди/)
+ assert.match(app.innerHTML,/Нет смены/)
+ click('reportFilter:waiting')
+ assert.match(app.innerHTML,/Неполный отчёт/)
+ assert.match(app.innerHTML,/Meet, EA/)
+ assert.doesNotMatch(app.innerHTML,/T02|T04|11\.04\.2026/)
+ assert.match(app.innerHTML,/T03/)
+ click('team:IQOS')
+ assert.doesNotMatch(app.innerHTML,/T03/)
+ raw.roster[0].reports.push({...row(15,0),meet:0,ea:0,h:0})
+ raw.ops[0].pending=[]
+ await tick(30000)
+ assert.equal(run('reportFilter'),'waiting')
+ assert.match(app.innerHTML,/Без отчёта · 0/)
+ click('reportFilter:done')
+ assert.match(app.innerHTML,/T01 · .*Отчёт принят/)
+ click('calendar:T01')
+ assert.match(app.innerHTML,/В дневном отчёте<\/span><b>0 ч/)
+ click('back')
+ assert.equal(run('reportFilter'),'done')
+})
+
+test('late reports and visit days have separate boundaries in Samarkand',async()=>{
+ const {raw,app,click,run,tick}=await client('ADMIN')
+ const date=raw.today
+ raw.ops=[{id:'T01',schedule:[{date,start:'12:00',h:6}]}]
+ raw.workday=date
+ raw.today='2026-04-16'
+ raw.now='2026-04-16T00:59:30+05:00'
+ await tick(30000)
+ click('team')
+ click('attendance')
+ assert.equal(run('chosenDay'),date)
+ assert.match(app.innerHTML,/Ждём отчёт до 01:00/)
+ raw.now='2026-04-16T01:00:00+05:00'
+ await tick(30000)
+ assert.match(app.innerHTML,/Нет отчёта/)
+ click('back')
+ click('attendance')
+ assert.equal(run('chosenDay'),raw.today)
+ assert.equal(run('workingDay()'),date)
+ assert.match(app.innerHTML,/Без отчёта · 0/)
+})
+
+test('shift reminder opens its own date and the attendance screen remains private',async()=>{
+ const {click,run,raw,tick,app}=await client()
+ raw.messages=[{id:1,day:'2026-04-13',destination:'calendar',created:raw.now,message:'Смена'}]
+ await tick(30000)
+ click('attendance')
+ assert.equal(run('page'),'home')
+ click('tasks')
+ click('notice:1')
+ assert.equal(run('chosenDay'),'2026-04-13')
+ assert.match(app.innerHTML,/13\.04\.2026/)
+ assert.doesNotMatch(app.innerHTML,/Без отчёта ·/)
+ const observer=await client('OBSERVER')
+ observer.click('attendance')
+ assert.equal(observer.run('page'),'home')
+})

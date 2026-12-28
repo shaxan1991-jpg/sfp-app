@@ -115,7 +115,7 @@ const visible=()=>d.list.filter(m=>team==='all'||m.team===team)
 function toast(s){$('#toast').textContent=s;$('#toast').hidden=false;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('#toast').hidden=true,3500)}
 function pop(html){modal.innerHTML=html+act('cancel','Закрыть','secondary');modal.showModal()}
 function go(p){page=p;render();window.scrollTo(0,0)}
-function clearState(){chosenDay='';category='all';materialId='';queryText='';linkedBrief=null;draftReport=null;mode='current';editId='';seq++;d=null;annual=[];id='';selectedQuiz='';page='home';detail='kpi';team='all';reportDate='';historyType='official';clearTimeout(statTimer);modal.close();modal.replaceChildren();app.innerHTML=brand+empty('Загружаем кабинет…')}
+function clearState(){reportFilter='all';chosenDay='';category='all';materialId='';queryText='';linkedBrief=null;draftReport=null;mode='current';editId='';seq++;d=null;annual=[];id='';selectedQuiz='';page='home';detail='kpi';team='all';reportDate='';historyType='official';clearTimeout(statTimer);modal.close();modal.replaceChildren();app.innerHTML=brand+empty('Загружаем кабинет…')}
 const errors={AUTH:'Откройте приложение через тестового бота. Для входа нужна действующая привязка.',DENIED:'Для этого аккаунта нет доступа.',INVALID:'Проверьте дату и значения полей.',CONFLICT:'Данные изменились. Обновите экран перед сохранением.',CLOSED:'Тест или попытка уже завершены.',UNAVAILABLE:'Сервер временно недоступен. Обновите страницу.'}
 async function request(body){
   const headers={'Content-Type':'application/json'}
@@ -163,7 +163,7 @@ function home(){
  '<h2>Разделы</h2><div class="tiles">'+block+'</div>'
 }
 function roster(){
- return '<h1>Команда</h1>'+(admin()&&d.list.length?item('attendance','cal','Выходы и графики','Визиты и отметки по дням','mint')+item('manager','chart','Мой план','Общий факт IQOS и B&B'):'')+teamTabs()+visible().map(x=>act('person:'+x.id,'<span class="badge '+(x.team==='IQOS'?'':'amber')+'">'+esc(x.name[0])+'</span><span class="fill">'+esc(x.name)+'<small>'+esc(x.team)+' · '+esc(x.settings.grade)+'</small><small>'+(x.cut?'Срез по '+ru(x.cut):'Нет среза')+'</small></span><span class="percent">'+pct(x.current.ecc,x.plan.ecc)+'%<small>ECC</small></span>','item')).join('')+(visible().length?'':empty('Нет данных за месяц'))
+ return '<h1>Команда</h1>'+(admin()&&d.list.length?item('attendance','cal','Выходы и отчёты','Кто сдал отчёт, графики и визиты','mint')+item('manager','chart','Мой план','Общий факт IQOS и B&B'):'')+teamTabs()+visible().map(x=>act('person:'+x.id,'<span class="badge '+(x.team==='IQOS'?'':'amber')+'">'+esc(x.name[0])+'</span><span class="fill">'+esc(x.name)+'<small>'+esc(x.team)+' · '+esc(x.settings.grade)+'</small><small>'+(x.cut?'Срез по '+ru(x.cut):'Нет среза')+'</small></span><span class="percent">'+pct(x.current.ecc,x.plan.ecc)+'%<small>ECC</small></span>','item')).join('')+(visible().length?'':empty('Нет данных за месяц'))
 }
 function comparison(x){
  if(!x.cut)return empty('Нет официального среза')
@@ -342,8 +342,8 @@ function paceView(x){
  keys.map(k=>'<tr><td>'+labels[k]+'</td><td>'+fmt(p[k].left)+'</td><td>'+fmt(p[k].perShift)+'</td><td>'+(k==='h'?'—':fmt(p[k].perHour))+'</td></tr>').join('')+'</table></div>'+
  '<p class="sub">'+(p.shifts?'Среднее на оставшиеся смены и часы округлено вверх до десятых.':'Оставшихся смен пока нет. Проверь календарь.')+'</p>'+act('calendar:'+x.id,'Открыть график','secondary')+'</div>'
 }
-function pendingView(x){
- return (x.pending||[]).map(t=>help('Отчёт от '+ru(t.date)+' пока не включён в KPI. Не хватает данных по полям '+keys.filter(k=>t.values[k]==null).map(k=>labels[k]).join(', ')+'.'+(admin()?act('paste:'+x.id+':'+t.date,'Дополнить отчёт','secondary'):''))).join('')
+function pendingView(x,date){
+ return (x.pending||[]).filter(t=>!date||t.date===date).map(t=>help('Отчёт от '+ru(t.date)+' пока не включён в KPI. Не хватает данных по полям '+keys.filter(k=>t.values[k]==null).map(k=>labels[k]).join(', ')+'.'+(admin()?act('paste:'+x.id+':'+t.date,'Дополнить отчёт','secondary'):''))).join('')
 }
 function myTasks(){
  const x=me(),messages=d.messages||[],n=unread(),q=activeExam()
@@ -386,7 +386,7 @@ function calendar(){
  if(!chosenDay||!chosenDay.startsWith(month))chosenDay=defaultDay()
  const s=x.schedule.find(r=>r.date===chosenDay),open=x.visits.find(v=>!v.end)
  const visits=x.visits.filter(v=>v.date===chosenDay),signals=x.signals.filter(v=>v.date===chosenDay)
- const day=x.days.find(v=>v.date===chosenDay)
+ const day=x.days.find(v=>v.date===chosenDay),report=reportStatus(x,chosenDay,reportDay(),shiftTime())
  const dow=(new Date(firstDay()+'T12:00:00Z').getUTCDay()+6)%7
  const showActions=staff()&&(chosenDay===workingDay()||open?.date===chosenDay)
  const days=Array.from({length:countDays()},(_,i)=>{
@@ -398,8 +398,9 @@ function calendar(){
  return '<h1>График и выходы</h1>'+(admin()?pickEmployee():staffTitle(x))+
  '<div class="card"><div class="week">'+'Пн Вт Ср Чт Пт Сб Вс'.split(' ').map(v=>'<small>'+v+'</small>').join('')+'<i></i>'.repeat(dow)+days+'</div><p class="sub">Часы — план · ✓ — был выход</p></div>'+
  (admin()?act('schedule','Изменить график','secondary'):'')+
+ (report.partial?pendingView(x,chosenDay):'')+
  '<h2>'+ru(chosenDay)+'</h2><div class="card">'+(s?row('Начало · '+s.start,fmt(s.h)+' ч по плану')+'<p class="sub">'+esc(s.place)+'</p>':'По графику смены нет')+
- (visits.length?row('Время на точках',fmt(duration)+' ч'):'')+row('В дневном отчёте',day?fmt(day.h)+' ч':'Нет отчёта')+'</div>'+
+ (visits.length?row('Время на точках',fmt(duration)+' ч'):'')+row('В дневном отчёте',day?fmt(day.h)+' ч':report.label||report.status)+'</div>'+
  (showActions?'<div class="card">'+(open?'<p class="pos">Открыт визит · '+esc(open.place||'Без названия')+' · '+time(open.start)+'</p>':'')+act('mark:'+(open?'move':'start'),open?'Перейти на другую точку':'Начать работу')+(open?act('mark:stop','Завершить визит','secondary'):'')+'</div>':'')+
  (staff()&&workingDay().startsWith(month)&&chosenDay!==workingDay()?act('day:'+workingDay(),'К текущей смене','secondary'):'')+
  '<h2>Визиты</h2>'+(visits.map(v=>'<div class="card">'+row(esc(v.place||'Точка'),v.end?'Завершён':'Открыт')+'<p class="sub">'+time(v.start)+' — '+(v.end?time(v.end):'сейчас')+' · '+({telegram:'Telegram',app:'Кабинет',fixture:'Пример'})[v.source]+'</p></div>').join('')||empty('Нет визитов за день'))+
@@ -414,15 +415,35 @@ function schedule(){
  '<fieldset class="hours"><div class="grid">'+field('start','Начало',s?.start||'12:00','time')+field('h','Рабочих часов',s?.h??6,'number','required min="0.01" max="24" step="0.01"')+'</div>'+field('place','Точка или район',s?.place||'','text','maxlength="90"')+'</fieldset>'+
  help('Изменятся только выбранные дни. Фактические визиты сохранятся.')+submit('Сохранить график')+'</form>'
 }
+let reportFilter='all'
+const shiftTime=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Samarkand',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(d.now))
+function reportStatus(x,date,day,clock){
+ const s=x.schedule.find(t=>t.date===date),visits=x.visits.filter(t=>t.date===date)
+ const done=x.days.some(t=>t.date===date),partial=!done&&x.pending.some(t=>t.date===date)
+ const started=visits.length>0||!!s&&date<=day&&(date<d.today||date===d.today&&s.start<=clock)
+ const waiting=!done&&(started||partial)
+ const status=visits.length?(visits.some(t=>!t.end)?'На точке':'Визит закрыт'):
+   !s?'Нет смены':started?'Нет отметки':'Смена впереди'
+ const label=done?'Отчёт принят':partial?'Неполный отчёт':!waiting?'':date<day?'Нет отчёта':'Ждём отчёт до 01:00'
+ return {x,s,visits,done,waiting,partial,status,label}
+}
 function attendance(){
- return '<h1>Выходы команды</h1>'+teamTabs()+
- field('viewday','День',chosenDay||defaultDay(),'date','min="'+firstDay()+'" max="'+lastDay()+'"')+
- visible().map(x=>{
- const date=chosenDay||defaultDay(),s=x.schedule.find(t=>t.date===date),v=x.visits.filter(t=>t.date===date)
- const sig=x.signals.filter(t=>t.date===date)
- const status=v.length?v.some(t=>!t.end)?'На точке':'Визит закрыт':s?'Нет отметки':'Нет смены'
- return item('calendar:'+x.id,'cal',esc(x.name)+' · '+status,(s?s.start+' · '+fmt(s.h)+' ч':'Вне графика')+' · Визитов '+v.length+'<br>'+(sig.map(t=>locationNames[t.kind]).join(' · ')||'Нет отметок из группы')+(x.days.some(t=>t.date===date)?' · Есть отчёт':''),v.length?'mint':'amber')+pendingView(x)
- }).join('')
+ const date=chosenDay||defaultDay(),day=reportDay()
+ const clock=shiftTime()
+ const rows=visible().map(x=>reportStatus(x,date,day,clock))
+ const waiting=rows.filter(t=>t.waiting),done=rows.filter(t=>t.done)
+ const list=reportFilter==='waiting'?waiting:reportFilter==='done'?done:rows
+ const blank=reportFilter==='waiting'?'За этот день нет ожидаемых отчётов.':reportFilter==='done'?'За этот день пока нет полных отчётов.':'Нет сотрудников в этой группе.'
+ return '<h1>Выходы и отчёты</h1>'+teamTabs()+
+ field('viewday','День',date,'date','min="'+firstDay()+'" max="'+lastDay()+'"')+
+ tabs('reportFilter',reportFilter,{all:'Все · '+rows.length,waiting:'Без отчёта · '+waiting.length,done:'Сдали · '+done.length})+
+ (date===day?'<p class="sub">Отчёты за '+ru(date)+' принимаются до 01:00 следующего дня.</p>':'')+
+ (list.map(({x,s,visits,done,waiting,partial,status,label})=>{
+   const sig=x.signals.filter(t=>t.date===date).map(t=>locationNames[t.kind]).join(' · ')
+   const details=(s?s.start+' · '+fmt(s.h)+' ч':'Вне графика')+' · Визитов '+visits.length+(sig?'<br>'+sig:'')
+   const title=esc(x.name)+(label?' · <span class="'+(done?'pos':date<day?'danger':'caution')+'">'+label+'</span>':'')
+   return item('calendar:'+x.id,'cal',title,status+' · '+details,done?'mint':waiting?'amber':'')+(partial?pendingView(x,date):'')
+ }).join('')||empty(blank))
 }
 function library(){
  const list=d.materials.filter(a=>(category==='all'||category===a.category)&&(a.title+' '+a.body).toLowerCase().includes(queryText.toLowerCase()))
@@ -516,7 +537,7 @@ function actions(k,v,i){
    if(!msg)return
    const next=msg.destination==='results'?'card':msg.destination
    if(next==='card'){detail='kpi';mode='current'}
-   if(next==='calendar')chosenDay=''
+   if(next==='calendar')chosenDay=msg.day
    if(next==='library'){category='all';queryText=''}
    if(msg.day.slice(0,7)!==month&&next!=='library'){month=msg.day.slice(0,7);return load({action:'dashboard'},next)}
    return go(next)
@@ -525,7 +546,17 @@ function actions(k,v,i){
  if(k==='initYes'&&admin()){modal.close();return load({action:'init',revision:d.revision},'team','Планы перенесены')}
  if(k==='calendar'&&!viewer()){id=v||id;if(page!=='attendance')chosenDay=defaultDay();return go('calendar')}
  if(k==='day'){chosenDay=v;return render()}
- if(k==='attendance'&&admin()){chosenDay=defaultDay();return go('attendance')}
+ if(k==='attendance'&&admin()){
+   const day=reportDay()
+   reportFilter='all'
+   if(day<firstDay()&&month===d.today.slice(0,7)){
+     month=day.slice(0,7);clearState();chosenDay=day
+     return load({action:'dashboard'},'attendance')
+   }
+   chosenDay=day.startsWith(month)?day:day>lastDay()?lastDay():firstDay()
+   return go('attendance')
+ }
+ if(k==='reportFilter'&&admin()&&page==='attendance'&&['all','waiting','done'].includes(v)){reportFilter=v;return render()}
  if(k==='mark'&&staff()){
    const place=me().schedule.find(t=>t.date===workingDay())?.place||''
    return pop('<h2>'+({start:'Начать работу',move:'Переход на точку',stop:'Завершить визит'})[v]+'</h2><form id="mark" data-event="'+v+'">'+(v==='stop'?'Визит будет закрыт по времени сервера.':field('place','Название точки',v==='start'?place:'','text','maxlength="90" required'))+submit('Подтвердить')+'</form>')
@@ -594,7 +625,7 @@ function render(){
 function refreshDelay(resume=false){
  if(!d||document.hidden)return 0
  if(page==='quiz'&&!viewer()&&activeExam())return 7000
- if(['home','card','team','diff','profile'].includes(page))return 30000
+ if(['home','card','team','diff','profile','attendance','calendar'].includes(page))return 30000
  if(staff()&&['learn','tasks'].includes(page))return 30000
  return resume&&['learn','quiz'].includes(page)?30000:0
 }
@@ -605,7 +636,7 @@ function scheduleRefresh(resume=false){
 }
 async function refreshDashboard(resume){
  if(!refreshDelay(resume))return
- if(busy||modal.open)return scheduleRefresh()
+ if(busy||modal.open||['viewday','employee'].includes(document.activeElement?.name))return scheduleRefresh()
  const screen=page
  try{await load({action:'dashboard'},screen,'',true)}
  finally{if(page===screen)scheduleRefresh()}
@@ -653,7 +684,7 @@ document.addEventListener('change',e=>{
  const a=e.target
  if(a.name==='employee'&&page==='calendar'){id=a.value;render()}
  if(a.name==='kind'&&page==='schedule'){const f=$('.hours');f.hidden=f.disabled=a.value==='off'}
- if(a.name==='viewday'&&a.value&&page==='attendance'){chosenDay=a.value;render()}
+ if(a.name==='viewday'&&page==='attendance'&&a.value>=firstDay()&&a.value<=lastDay()){chosenDay=a.value;render()}
  if(a.name==='selected'){const f=a.closest('.card').querySelector('fieldset');f.hidden=f.disabled=!a.checked}
  if(a.name==='date'&&a.value&&page==='reports'){reportDate=a.value;render()}
 })
