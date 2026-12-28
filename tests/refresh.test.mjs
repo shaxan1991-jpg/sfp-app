@@ -443,3 +443,29 @@ test('recipient downloads the selected job through the private API and releases 
  await tick(60000)
  assert.equal(revoked,'blob:demo')
 })
+
+test('next January allows a plan and grade but no reports or actual threshold results',async()=>{
+ const {app,run,context,click,calls,listeners}=await client('ADMIN')
+ run("d.today='2026-12-28';d.revision=8;month='2027-01';d.month=month")
+ click('reports')
+ assert.match(app.innerHTML,/Планы на месяц/)
+ assert.match(app.innerHTML,/План координатора/)
+ assert.match(app.innerHTML,/name="T01grade"/)
+ assert.match(app.innerHTML,/name="T01ecc"/)
+ assert.doesNotMatch(app.innerHTML,/Вставить отчёт из Telegram|Срез|За день|name="date"|name="T01(gt|tg|calls|yap)"/)
+ const fields={T01ecc:'326',T01meet:'60',T01ea:'18',T01h:'120',T01grade:'Мастер',T01yap:'5'}
+ context.FormData=class {
+  getAll(k){return k==='selected'?['T01']:[]}
+  get(k){return fields[k]??null}
+ }
+ await listeners.submit({preventDefault(){},target:{id:'rows'}})
+ assert.deepEqual(calls.at(-1),{action:'settings',month:'2027-01',revision:8,rows:[
+  {id:'T01',ecc:326,meet:60,ea:18,h:120,grade:'Мастер',gt:null,tg:null,calls:null,yap:null}
+ ]})
+ run("month='2026-04';d.month=month;d.today='2026-04-15'")
+ click('reports')
+ assert.match(app.innerHTML,/Вставить отчёт из Telegram/)
+ assert.match(app.innerHTML,/max="2026-04-15"/)
+ click('edit:T01')
+ assert.match(app.innerHTML,/name="T01yap"/)
+})

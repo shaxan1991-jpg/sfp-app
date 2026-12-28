@@ -108,7 +108,7 @@ const field=(n,l,v='',type='text',props='required')=>'<label>'+l+'<input name="'
 const submit=s=>'<button type="submit" class="submit">'+s+'</button>'
 const teamTabs=()=>tabs('team',team,{'all':'Все',IQOS:'IQOS','B&B':'B&B'})
 const initialMonth=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tashkent',year:'numeric',month:'2-digit'}).format(new Date())
-let d=null,month=lab?'2026-12':initialMonth,page='home',detail='kpi',id='',team='all',annual=[],yearSource='daily',reportType='official',reportDate='',busy=false,seq=0,offset=0,selectedQuiz='',historyType='official'
+let d=null,month=initialMonth,page='home',detail='kpi',id='',team='all',annual=[],yearSource='daily',reportType='official',reportDate='',busy=false,seq=0,offset=0,selectedQuiz='',historyType='official'
 let person='admin',noticeTimer,statTimer
 const admin=()=>d?.role==='ADMIN',staff=()=>d?.role==='HOSTESS',viewer=()=>d?.role==='OBSERVER'
 const me=()=>staff()?d.list[0]:d.list.find(m=>m.id===id)
@@ -231,19 +231,24 @@ function byYear(){
 }
 let editId=''
 function reports(){
+ const future=month>d.today.slice(0,7)
+ if(future)reportType='settings'
  const settings=reportType==='settings'
  const chosen=d.list.filter(x=>!editId||x.id===editId)
  const max=month===d.today.slice(0,7)?d.today:month+'-'+new Date(Date.UTC(+month.slice(0,4),+month.slice(5),0)).getUTCDate()
  if(!reportDate.startsWith(month))reportDate=max
  if(!chosen.length)return emptyMonth()
- return '<h1>Внести данные</h1>'+(!editId?item('paste','edit','Вставить отчёт из Telegram','Распознать сообщение и проверить цифры','mint')+item('manager','chart','План координатора','Отдельный план на месяц'):'')+tabs('rep',reportType,{official:'Срез',manual:'За день',settings:'План и YAP'})+'<form id="rows">'+
- (settings?help('Изменения относятся к выбранному месяцу. Пустое поле порога означает, что данных нет.'):field('date','Дата отчёта',reportDate,'date','required min="'+month+'-01" max="'+max+'"')+
+ return (future?'<h1>Планы на месяц</h1>':'<h1>Внести данные</h1>')+
+ (!editId&&!future?item('paste','edit','Вставить отчёт из Telegram','Распознать сообщение и проверить цифры','mint'):'')+
+ (!editId?item('manager','chart','План координатора','Отдельный план на месяц'):'')+
+ (future?'':tabs('rep',reportType,{official:'Срез',manual:'За день',settings:'План и YAP'}))+'<form id="rows">'+
+ (settings?help(future?'Сейчас можно изменить план и грейд. Отчёты, пороги и YAP станут доступны с первого числа.':'Изменения относятся к выбранному месяцу. Пустое поле порога означает, что данных нет.'):field('date','Дата отчёта',reportDate,'date','required min="'+month+'-01" max="'+max+'"')+
  help(reportType==='official'?'Укажи накопительный итог с начала месяца. Новый срез заменит итог на эту дату.':'Укажи результаты одного дня. Повторная запись заменит предыдущую.'))+
  chosen.map(x=>{
  const values=settings?x.settings:x.reports.find(v=>v.date===reportDate&&v.source===(reportType==='official'?'official':'daily'))
  const nums=(fields,optional=false)=>'<div class="grid">'+Object.entries(fields).map(([k,l])=>field(x.id+k,l,values?.[k]??'','number',(optional?'':'required ')+'min="'+(settings&&!optional?1:0)+'" max="'+(['gt','tg','calls'].includes(k)?100:k==='h'?(settings?744:reportType==='official'?24*Number(reportDate.slice(8)):24):100000)+'" step="'+(['h','gt','tg','calls'].includes(k)?'0.01':1)+'" inputmode="decimal"')).join('')+'</div>'
  return '<div class="card"><label class="flex"><input type="checkbox" name="selected" value="'+x.id+'" '+(editId?'checked':'')+'><b>'+esc(x.name)+'</b> · '+esc(x.team)+'</label><fieldset style="padding:0;border:0;min-width:0" '+(editId?'':'disabled hidden')+'>'+
- (settings?'<label>Грейд<select name="'+x.id+'grade">'+['Базовый','Уверенный','Мастер'].map(g=>'<option '+(g===x.settings.grade?'selected':'')+'>'+g+'</option>').join('')+'</select></label>':'')+nums(labels)+(settings?nums({gt:'GT, %',tg:'Бот, %',calls:'Обзвон, %',yap:'Случаи YAP'},true):'')+'</fieldset></div>'
+ (settings?'<label>Грейд<select name="'+x.id+'grade">'+['Базовый','Уверенный','Мастер'].map(g=>'<option '+(g===x.settings.grade?'selected':'')+'>'+g+'</option>').join('')+'</select></label>':'')+nums(labels)+(settings&&!future?nums({gt:'GT, %',tg:'Бот, %',calls:'Обзвон, %',yap:'Случаи YAP'},true):'')+'</fieldset></div>'
  }).join('')+submit('Сохранить выбранных')+'</form>'
 }
 const nameOf=id=>esc(d.list.find(x=>x.id===id)?.name||id)
@@ -851,7 +856,7 @@ document.addEventListener('submit',e=>{
  if(f.id==='rows'){
  const rows=fd.getAll('selected').map(id=>{
  const r={id};keys.forEach(k=>r[k]=num(id+k))
- if(reportType==='settings'){r.grade=g(id+'grade');for(const k of ['gt','tg','calls','yap'])r[k]=num(id+k)}
+ if(reportType==='settings'){r.grade=g(id+'grade');for(const k of ['gt','tg','calls','yap'])r[k]=month>d.today.slice(0,7)?null:num(id+k)}
  return r})
  if(!rows.length)return toast('Сначала выбери сотрудника')
  const body=reportType==='settings'?{action:'settings'}:{action:'reports',source:reportType,date:reportDate}
