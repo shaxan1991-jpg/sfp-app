@@ -511,3 +511,89 @@ test('a prior-month official cut keeps fractional hours and belongs to its repor
   assert.deepEqual(view('2027-01'),jan)
  }
 })
+
+function archiveRow(month,closed=true,ecc=100){
+ const {id,settings,rates}=profile('T01',0)
+ const last=new Date(Date.UTC(+month.slice(0,4),+month.slice(5),0)).toISOString().slice(0,10)
+ return {month,id,closed,settings:{...settings,grade:'Мастер'},rates,
+  cut:{date:last,ecc,meet:10,ea:5,h:39.5}}
+}
+
+test('personal year excludes foreign rows, hides rates and compares two confirmed months across years',()=>{
+ const raw=snapshot()
+ raw.archiveRows=[archiveRow('2025-12',true,90),archiveRow('2026-01'),archiveRow('2026-02',false)]
+ const body=validate({action:'myYear',month:'2026-01'})
+ const view=project(raw,body)
+ assert.equal(view.rows.length,12)
+ assert.equal(view.rows[0].actual.h,39.5)
+ assert.equal(view.rows[0].change.ecc,10)
+ assert.equal(view.rows[0].netChange,20)
+ assert.equal(view.rows[1].change,undefined)
+ assert.deepEqual(view.rows[11],{month:'2026-12',empty:true})
+ assert.doesNotMatch(JSON.stringify(view),/rates|yapUnit|yapCoordinator|2025-12/)
+ assert.throws(()=>validate({...body,id:'T02'}),/INVALID/)
+ assert.throws(()=>validate({action:'closeMonth',month}),/INVALID/)
+ assert.throws(()=>validate({action:'reopenMonth',month,revision:2,id:'T01'}),/INVALID/)
+ for(const kind of ['OBSERVER','ADMIN'])assert.throws(()=>project({...raw,kind},body),/DENIED/)
+ assert.throws(()=>project({...raw,archiveRows:[{...archiveRow('2026-01'),id:'T02'}]},body),/DENIED/)
+ assert.throws(()=>project({...raw,archiveRows:[archiveRow('2026-12')]},body),/DENIED/)
+})
+
+test('staff can open their archive, switch years and navigate to the official month',async()=>{
+ const {app,raw,click,calls}=await client()
+ raw.archiveRows=[archiveRow('2026-01'),{...archiveRow('2026-03',false),cut:null}]
+ assert.doesNotMatch(app.innerHTML,/Мои итоги за год|Проверить и закрыть/)
+ click('card:kpi')
+ assert.match(app.innerHTML,/Мои итоги за год/)
+ await click('myYear:2026')
+ assert.match(app.innerHTML,/Закрыто месяцев — 1 из 12/)
+ assert.match(app.innerHTML,/Ждём итоговый отчёт/)
+ assert.equal((app.innerHTML.match(/blankMonth/g)||[]).length,10)
+ assert.doesNotMatch(app.innerHTML,/T02|askClose|askReopen|NaN|undefined/)
+ raw.archiveRows=[]
+ await click('myYear:2025')
+ assert.equal(calls.at(-1).month,'2025-01')
+ assert.equal((app.innerHTML.match(/blankMonth/g)||[]).length,12)
+ raw.archiveRows=[archiveRow('2026-01')]
+ await click('myYear:2026')
+ raw.roster[0].reports=[{...raw.archiveRows[0].cut,source:'official'}]
+ raw.period={closed:true,changedAt:raw.now}
+ await click('myMonth:2026-01')
+ assert.equal(calls.at(-1).month,'2026-01')
+ assert.match(app.innerHTML,/По 31.01.2026 включительно/)
+ assert.match(app.innerHTML,/Месяц закрыт/)
+ click('card:pay')
+ assert.match(app.innerHTML,/Итог по срезу/)
+ assert.doesNotMatch(app.innerHTML,/Прогноз до удержаний|askReopen/)
+})
+
+test('only confirmed admin actions change period and locked forms stay unavailable',async()=>{
+ const {app,modal,raw,click,calls,run}=await client('ADMIN')
+ raw.today='2026-05-05';raw.now='2026-05-05T07:30:00Z'
+ raw.revision=11;raw.period={closed:false,canClose:true}
+ await run('load()')
+ click('reports')
+ assert.match(app.innerHTML,/Нужен срез/)
+ assert.doesNotMatch(app.innerHTML,/askClose/)
+ for(const person of raw.roster)person.reports.push(row(30,100,'official'))
+ raw.roster[1].settings.gt=null
+ await run('load()')
+ assert.match(app.innerHTML,/Проверить и закрыть/)
+ click('askClose')
+ assert.match(modal.innerHTML,/пустые поля порогов или YAP у T02/)
+ click('cancel')
+ assert.ok(!calls.some(x=>x.action==='closeMonth'))
+ click('askClose')
+ raw.period={closed:true,canClose:false,changedAt:raw.now};raw.revision++
+ await click('closeMonth:11')
+ assert.deepEqual(calls.at(-1),{action:'closeMonth',month,revision:11})
+ assert.match(app.innerHTML,/Открыть для исправлений/)
+ assert.doesNotMatch(app.innerHTML,/id="rows"|Вставить отчёт/)
+ click('schedule')
+ assert.doesNotMatch(app.innerHTML,/id="schedule"/)
+ click('askReopen')
+ raw.period={closed:false,canClose:true,changedAt:raw.now};raw.revision++
+ await click('reopenMonth:12')
+ assert.deepEqual(calls.at(-1),{action:'reopenMonth',month,revision:12})
+ assert.match(app.innerHTML,/id="rows"/)
+})

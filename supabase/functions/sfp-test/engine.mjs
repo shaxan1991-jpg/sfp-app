@@ -12,7 +12,7 @@ const num=(x,max)=> Number.isFinite(x)&&x>=0&&x<=max&&Math.round(x*100)/100===x
 const date=s=> typeof s==='string' && /^20\d\d-\d\d-\d\d$/.test(s) && Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0,10)===s
 export function validate(c) {
   check(c && typeof c==='object' && !Array.isArray(c))
-  const extra={dashboard:[],annual:[],reports:['source','date','rows','revision'],settings:['rows','revision'],
+  const extra={dashboard:[],annual:[],myYear:[],closeMonth:['revision'],reopenMonth:['revision'],reports:['source','date','rows','revision'],settings:['rows','revision'],
     start:['title','minutes','pass','questions','recipients'],end:['quiz'],answer:['quiz','index','option'],finish:['quiz'],
     assign:['date','topic','note','due','rows','file'],confirm:['job','step']}
   check(typeof c.month==='string' && /^20\d\d-(0[1-9]|1[012])$/.test(c.month))
@@ -21,6 +21,7 @@ export function validate(c) {
   if(custom)return custom
   check(Object.hasOwn(extra,c.action))
   check(Object.keys(c).every(k=>['month','action',...extra[c.action]].includes(k)))
+  if(['closeMonth','reopenMonth'].includes(c.action))check(int(c.revision,1,Number.MAX_SAFE_INTEGER))
   if (['reports','settings','assign'].includes(c.action)) {
     check(Array.isArray(c.rows)&&int(c.rows.length,1,100)&&new Set(c.rows.map(x=>x?.id)).size===c.rows.length)
     if(c.action!=='settings')check(date(c.date)&&c.date.startsWith(c.month+'-'))
@@ -125,10 +126,44 @@ function exam(q,role,own,now){
     questions:q.questions.map(({text,options,correct},i)=>({text,options,...(admin||closed?{correct}:{}),
       ...(admin&&closed?{wrong:q.attempts.filter(a=>Object.keys(a.answers).length&&a.answers[i]!==correct).length}:{})}))}
 }
+// Return only display values for the signed-in employee. No rates or identifiers.
+function personalYear(raw,c){
+  const {kind,own,today,archiveRows}=raw
+  check(kind==='HOSTESS'&&code(own)&&date(today)&&Array.isArray(archiveRows)&&archiveRows.length<=13,'DENIED')
+  const year=c.month.slice(0,4)
+  const calendar=new Map()
+  for(const x of archiveRows){
+    const {month,closed,cut,settings:p,rates}=x
+    check(x.id===own&&date(month+'-01')&&!calendar.has(month)&&p&&rates,'DENIED')
+    check(!cut||(date(cut.date)&&cut.date.startsWith(month+'-')&&cut.date<=today),'DENIED')
+    const last=new Date(Date.UTC(+month.slice(0,4),+month.slice(5),0)).toISOString().slice(0,10)
+    check(!closed||(cut?.date===last&&last<today),'DENIED')
+    const actual=cut?pick(cut):null
+    const amount=cut?salary(actual,p,rates).total:null
+    const net=cut?risks(p,amount,false,rates).net:null
+    calendar.set(month,{month,closed:!!closed,grade:p.grade,plan:pick(p),actual,cut:cut?.date??null,
+      incomplete:['gt','tg','calls','yap'].some(k=>p[k]==null),net})
+  }
+  const rows=Array.from({length:12},(_,i)=>{
+    const month=year+'-'+String(i+1).padStart(2,'0')
+    const current=calendar.get(month)
+    if(!current)return {month,empty:true}
+    const previous=calendar.get(i?year+'-'+String(i).padStart(2,'0'):(Number(year)-1)+'-12')
+    if(current.closed&&previous?.closed){
+      current.change=diff(current.actual,previous.actual)
+      if(!current.incomplete&&!previous.incomplete)current.netChange=current.net-previous.net
+    }
+    return current
+  })
+  // Preserve the single-profile check at the private lab proxy.
+  return {ok:true,role:kind,year,today,list:[{id:own}],rows}
+}
 export function project(raw,c) {
   if (raw?.error)throw Error(raw.error)
   const role=raw?.kind
   check(roles.includes(role),'DENIED')
+  if(c.action==='myYear')return personalYear(raw,c)
+  if(['closeMonth','reopenMonth'].includes(c.action))check(role==='ADMIN','DENIED')
   if(c.action==='download'){
     check(role!=='OBSERVER'&&raw.base64&&raw.mime,'DENIED')
     return {ok:true,role,base64:raw.base64,mime:raw.mime}
@@ -141,6 +176,7 @@ export function project(raw,c) {
   check(Array.isArray(roster)&&date(today)&&Number.isFinite(Date.parse(now)),'DENIED')
   if(role==='HOSTESS')check(code(own)&&roster.length<=1&&roster.every(x=>x.id===own),'DENIED')
   const data={ok:true,role,month:c.month,today,now,list:roster.map(p=>card(p,role,c.month,today))}
+  if(raw.period)data.period={closed:raw.period.closed===true,changedAt:raw.period.changedAt??null,canClose:role==='ADMIN'&&raw.period.canClose===true}
   if(role==='ADMIN') data.revision=raw.revision
   if(role!=='OBSERVER'){
     data.jobs=(raw.jobs??[]).filter(j=>role==='ADMIN'||j.code===own)

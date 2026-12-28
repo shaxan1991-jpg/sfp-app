@@ -59,6 +59,13 @@ table{border-collapse:collapse;width:100%;font-size:.92rem}td,th{padding:9px 2px
 .seg{flex-wrap:wrap}.seg button{font-size:.875rem;padding:8px 10px;flex-grow:1}
 @media(prefers-color-scheme:dark){.danger{color:#ff919e}.caution{color:#ffca69}.rail.official i{background:#729df3}}
 .loading{cursor:progress}.loading:after{content:'';position:fixed;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,#235bbb,#28cba4);z-index:99}.loading button{opacity:.76}
+.period summary{cursor:pointer;list-style:none}.period summary::-webkit-details-marker{display:none}
+.period .mini{font-size:.9rem;margin-top:9px;flex-wrap:wrap}.period .mini span,.blankMonth{color:var(--muted)}
+.period summary b:first-child:before{content:"›";margin-right:8px;color:var(--muted)}.period[open] summary b:first-child:before{content:"⌄"}
+.period .row{flex-wrap:wrap;gap:6px}.period .pill{font-size:.77rem}.period .mini b{overflow-wrap:anywhere}
+@media(max-width:380px){.period{padding:12px}.period table{font-size:.84rem}.period th{font-size:.77rem}.period .mini{font-size:.84rem}}.pending{color:#286098;background:#e1f1ff}
+.yearNav strong{font-size:1.25rem}.blankMonth{padding:10px 14px;border-bottom:1px solid var(--line)}
+dialog{max-height:85vh;overflow-y:auto}.yearNav button{min-height:44px}
 </style></head>
 <body><main id="app" aria-live="polite"></main><dialog id="modal"></dialog><div role="status" hidden id="toast"></div>
 <script>
@@ -116,8 +123,8 @@ const visible=()=>d.list.filter(m=>team==='all'||m.team===team)
 function toast(s){$('#toast').textContent=s;$('#toast').hidden=false;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('#toast').hidden=true,3500)}
 function pop(html){modal.innerHTML=html+act('cancel','Закрыть','secondary');modal.showModal()}
 function go(p){page=p;render();window.scrollTo(0,0)}
-function clearState(){coachingFilter='all';quizBack='learn';reportFilter='all';chosenDay='';category='all';materialId='';queryText='';linkedBrief=null;draftReport=null;mode='current';editId='';seq++;d=null;annual=[];id='';selectedQuiz='';page='home';detail='kpi';team='all';reportDate='';historyType='official';clearTimeout(statTimer);modal.close();modal.replaceChildren();app.innerHTML=brand+empty('Загружаем кабинет…')}
-const errors={AUTH:'Откройте приложение через тестового бота. Для входа нужна действующая привязка.',DENIED:'Для этого аккаунта нет доступа.',INVALID:'Проверьте дату и значения полей.',CONFLICT:'Данные изменились. Обновите экран перед сохранением.',CLOSED:'Тест или попытка уже завершены.',UNAVAILABLE:'Сервер временно недоступен. Обновите страницу.'}
+function clearState(){personal=null;coachingFilter='all';quizBack='learn';reportFilter='all';chosenDay='';category='all';materialId='';queryText='';linkedBrief=null;draftReport=null;mode='current';editId='';seq++;d=null;annual=[];id='';selectedQuiz='';page='home';detail='kpi';team='all';reportDate='';historyType='official';clearTimeout(statTimer);modal.close();modal.replaceChildren();app.innerHTML=brand+empty('Загружаем кабинет…')}
+const errors={LOCKED:'Месяц закрыт. Сначала открой его для исправлений.',TOO_EARLY:'Месяц можно закрыть с 01:00 первого числа следующего месяца.',MISSING_CUT:'Заполни итоговый срез за последний день месяца для всех сотрудников.',AUTH:'Откройте приложение через тестового бота. Для входа нужна действующая привязка.',DENIED:'Для этого аккаунта нет доступа.',INVALID:'Проверьте дату и значения полей.',CONFLICT:'Данные изменились. Обновите экран перед сохранением.',CLOSED:'Тест или попытка уже завершены.',UNAVAILABLE:'Сервер временно недоступен. Обновите страницу.'}
 async function request(body){
   const headers={'Content-Type':'application/json'}
   if(!lab){if(!tg?.initData)throw Error('AUTH');headers['X-Sfp-Init']=tg.initData}
@@ -126,6 +133,10 @@ async function request(body){
   if(!res.ok||!r.ok)throw Error(r.error||'UNAVAILABLE')
   if(!Object.hasOwn(roles,r.role))throw Error('DENIED')
   if(body.action==='download'){if(r.role!==d.role||!r.base64||viewer())throw Error('DENIED');return r}
+  if(body.action==='myYear'){
+    if(!staff()||r.role!=='HOSTESS'||r.year!==body.month.slice(0,4)||!Array.isArray(r.rows)||r.rows.length!==12)throw Error('DENIED')
+    return r
+  }
   if(body.action==='annual'){if(r.role!=='ADMIN')throw Error('DENIED');return r}
   if(!Array.isArray(r.list)||r.month!==month||r.role==='HOSTESS'&&r.list.length>1||r.role==='OBSERVER'&&r.list.some(x=>x.pay||x.history))throw Error('DENIED')
   if(lab&&r.role!==({admin:'ADMIN',first:'HOSTESS',second:'HOSTESS',viewer:'OBSERVER'})[person])throw Error('DENIED')
@@ -141,7 +152,8 @@ async function load(body={action:'dashboard'},next=page,msg='',silent=false){
   const r=await request(body)
   if(stale())return
   if(body.action==='preview'&&draftReport){draftReport.values=r.parsed;draftReport.revision=r.revision}
-  if(body.action==='annual')annual=r.rows
+  if(body.action==='myYear')personal=r
+  else if(body.action==='annual')annual=r.rows
   else{if(d&&d.role!==r.role)throw Error('DENIED');d=r;offset=Date.parse(d.now)-Date.now()}
   if(silent){const y=scrollY;page=next;render();window.scrollTo(0,y)}else go(next)
   if(msg)toast(msg)
@@ -152,7 +164,7 @@ async function load(body={action:'dashboard'},next=page,msg='',silent=false){
    body.action==='preview'&&e.message==='INVALID'?'Не распознал показатели. Проверь названия и значения.':errors[e.message]||errors.UNAVAILABLE
   if(!d||['AUTH','DENIED'].includes(e.message)){
     clearState();app.innerHTML=brand+empty(s+act('refresh','Повторить'))
-  }else{toast(s);if(['CLOSED','CONFLICT'].includes(e.message))setTimeout(()=>load({action:'dashboard'},'home'),1200)}
+  }else{toast(s);if(['CLOSED','CONFLICT','LOCKED','TOO_EARLY','MISSING_CUT'].includes(e.message))setTimeout(()=>load({action:'dashboard'},'home'),1200)}
  }finally{if(!background){busy=false;app.removeAttribute('aria-busy');app.classList.remove('loading')}}
 }
 
@@ -164,7 +176,7 @@ function home(){
  return '<h1>'+(staff()?esc(x?.name||'Мои результаты'):'Обзор команды')+'</h1>'+
  (list.length?'<section class="hero"><div class="row"><div><div class="title">Выполнение плана ECC</div><div class="big">'+fmt(v)+' <small>из '+fmt(plan)+'</small></div><div class="sub">'+(v>=plan?'Сверх плана '+fmt(v-plan):'Осталось '+fmt(plan-v))+'</div></div><div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="#ffffff26" stroke-width="8"/><circle cx="50" cy="50" r="44" fill="none" stroke="#6af0d6" stroke-width="8" pathLength="100" stroke-linecap="round" stroke-dasharray="'+Math.min(pr,100)+' 100"/></svg><strong>'+pr+'%</strong></div></div><div class="trio">'+keys.slice(1).map(k=>'<div><div class="sub">'+labels[k]+'</div><strong>'+fmt(sum(list.map(x=>x.current),k))+'</strong></div>').join('')+'</div></section>':emptyMonth())+
  (active?item('quiz:'+active.id,'learn',esc(active.title),'Идёт тестирование · до '+time(active.deadline),'violet'):
-   !list.length?'':staff()?item('card:pay','cash',x.pay?'Прогноз '+cash(x.risk.net):'Ожидается официальный отчёт',x.cut?'По официальным данным за '+ru(x.cut):'Нужен официальный срез','mint'):
+   !list.length?'':staff()?item('card:pay','cash',x.pay?(locked()?'Итог ':'Прогноз ')+cash(x.risk.net):'Ожидается официальный отчёт',x.cut?'По официальным данным за '+ru(x.cut):'Нужен официальный срез','mint'):
    missing.length?item('diff','info','Без официального среза · '+missing.length,'Проверить сверку отчётов','amber'):item('diff','list','Срезы есть у всех','Открыть сверку','mint'))+
  '<h2>Разделы</h2><div class="tiles">'+block+'</div>'
 }
@@ -196,14 +208,15 @@ function indicators(x){
 }
 function pay(x){
  const r=x.risk
- return (x.pay?'<div class="hero"><div class="title">Прогноз с учётом рисков</div><div class="big">'+cash(r.net)+'</div><div class="sub">По официальному срезу на '+ru(x.cut)+'</div></div><div class="card">'+
- row('Начислено по срезу',cash(x.pay.now.total))+row('Прогноз до удержаний',cash(x.pay.forecast.total))+row('Бонус в прогнозе',cash(x.pay.forecast.bonus))+'<div class="sep"></div>'+row('Пороги ('+r.pct+'%)',cash(r.totalFine-r.yapFine))+row('YAP',cash(r.yapFine))+(admin()?row('Риск координатора',cash(r.coordinatorFine)):'')+'</div>':empty('Зарплата появится после первого официального среза.'))+indicators(x)+help('Расчёт по официальным KPI. Данные из Telegram на зарплату не влияют. Пустые показатели не считаются нарушением.')
+ return (x.pay?'<div class="hero"><div class="title">'+(locked()?'Итог по срезу после удержаний':'Прогноз с учётом рисков')+'</div><div class="big">'+cash(r.net)+'</div><div class="sub">По официальному срезу на '+ru(x.cut)+'</div></div><div class="card">'+
+ row('Начислено по срезу',cash(x.pay.now.total))+(locked()?'':row('Прогноз до удержаний',cash(x.pay.forecast.total)))+row(locked()?'Бонус':'Бонус в прогнозе',cash(x.pay.forecast.bonus))+'<div class="sep"></div>'+row('Пороги ('+r.pct+'%)',cash(r.totalFine-r.yapFine))+row('YAP',cash(r.yapFine))+(admin()?row('Риск координатора',cash(r.coordinatorFine)):'')+'</div>':empty('Зарплата появится после первого официального среза.'))+indicators(x)+help('Расчёт по официальным KPI. Данные из Telegram на зарплату не влияют. Пустые показатели не считаются нарушением.')
 }
 let mode='current'
 function card(){
  const x=me()
- if(!x)return empty('Нет данных за этот месяц.')
+ if(!x)return yearLink()+empty('Нет данных за этот месяц.')
  let html='<h1>'+esc(x.name)+'</h1><p class="sub">'+esc(x.team)+' · '+esc(x.settings.grade)+'</p>'+tabs('card',detail,{kpi:'KPI',diff:'Сверка',...(!viewer()?{pay:'Зарплата',history:'История'}:{})})
+ if(staff())html+=monthBadge(month,locked(),x.cut,d.today)+yearLink()
  if(detail==='diff')return html+'<div class="card">'+comparison(x)+'</div>'
  if(!viewer()&&detail==='history')return html+hist(x)
  if(!viewer()&&detail==='pay')return html+pay(x)
@@ -213,13 +226,13 @@ function card(){
  if(mode==='current')return html+
    (!viewer()?item('profile:'+x.id,'person','Паспорт сотрудника','Грейд, история и обучение')+pendingView(x):'')+
    (x.cut?'<p class="sub">Срез по '+ru(x.cut)+' включительно</p>':help('Ожидается официальный отчёт. Пока видны только дневные показатели.'))+
-   paired(x)+paceView(x)+indicators(x)+(admin()?act('edit:'+x.id,'Изменить план, грейд и пороги','secondary'):'')
+   paired(x)+(locked()?'':paceView(x))+indicators(x)+(admin()&&!locked()?act('edit:'+x.id,'Изменить план, грейд и пороги','secondary'):'')
  const note=mode==='group'?'Дней с отчётами — '+x.reportCount+'. Включая ручной ввод.':mode==='official'?'По '+ru(x.cut)+' включительно.':x.cut?'Срез по '+ru(x.cut)+' и отчёты за следующие дни.':'Пока учитываются только дневные отчёты.'
  return html+'<div class="sub">'+note+'</div><div class="card">'+keys.map(k=>{
  const plan=x.plan[k]
  return '<div class="metric">'+row('<b>'+labels[k]+'</b>',fmt(v[k])+' / '+fmt(plan))+rail(pct(v[k],plan))+(le?rail(pct(le[k],plan),'fore'):'')+'<div class="row sub"><span class="pos">Факт '+pct(v[k],plan)+'%</span>'+(le?leBadge(le[k],plan):'')+'</div></div>'
  }).join('')+'</div>'+(x.lastTelegram?'<p class="sub">Последний отчёт Telegram · '+time(x.lastTelegram)+'</p>':'')+
- (mode==='current'&&x.cut?'<div class="card"><h3>После среза</h3><p>'+keys.map(k=>labels[k]+' +'+fmt(x.after[k])).join(' · ')+'</p></div>':'')+indicators(x)+(admin()?act('edit:'+x.id,'Изменить план, грейд и пороги','secondary'):'')
+ (mode==='current'&&x.cut?'<div class="card"><h3>После среза</h3><p>'+keys.map(k=>labels[k]+' +'+fmt(x.after[k])).join(' · ')+'</p></div>':'')+indicators(x)+(admin()&&!locked()?act('edit:'+x.id,'Изменить план, грейд и пороги','secondary'):'')
 }
 function byYear(){
  const rows=annual.filter(x=>team==='all'||team===x.team),val=yearSource
@@ -229,8 +242,71 @@ function byYear(){
  }).join('')+'</table><p class="sub">С данными '+xs.filter(x=>x[val]).length+' из '+xs.length+' записей</p></div>'
  return '<h1>За '+month.slice(0,4)+' год</h1>'+teamTabs()+tabs('annualSource',val,{daily:'Группа',official:'Официально'})+help('План суммируется только за заведённые месяцы. Для официального факта берём последний срез за каждый месяц.')+(rows.length?blocks('Итого за доступные месяцы',rows)+[...new Set(rows.map(r=>r.month))].reverse().map(m=>blocks(months[+m.slice(5)-1],rows.filter(x=>x.month===m))).join(''):empty('Планы не заданы.'))
 }
+let personal=null
+const locked=()=>d?.period?.closed===true
+const monthTitle=ym=>months[Number(ym.slice(5))-1]+' '+ym.slice(0,4)
+const yearLink=()=>staff()?act('myYear:'+month.slice(0,4),'Мои итоги за год','secondary'):''
+const monthBadge=(ym,closed,cut,today)=>{
+ const current=(today||d.today).slice(0,7)
+ if(closed)return '<span class="pill good">Месяц закрыт</span>'
+ if(ym>current)return '<span class="pill">План</span>'
+ if(ym===current)return '<span class="pill warn">В работе</span>'
+ const last=new Date(Date.UTC(+ym.slice(0,4),+ym.slice(5),0)).getUTCDate()
+ return '<span class="pill pending">'+(cut===ym+'-'+last?'Ждём подтверждения':'Ждём итоговый отчёт')+'</span>'
+}
+function myYear(){
+ const {rows,year,today}=personal
+ const nav=(n,s)=>n<2000||n>2099?'<span></span>':act('myYear:'+n,s,'smallbtn')
+ return '<h1>Мои итоги за год</h1><div class="row yearNav">'+nav(+year-1,'‹ '+(+year-1))+
+ '<strong>'+year+'</strong>'+nav(+year+1,(+year+1)+' ›')+'</div>'+
+ '<p class="sub">Закрыто месяцев — '+rows.filter(x=>x.closed).length+' из 12. Нажми на месяц, чтобы увидеть показатели.</p>'+
+ rows.map((x,i)=>{
+  if(x.empty)return '<div class="row sub blankMonth"><span>'+months[i]+'</span><span>Нет данных</span></div>'
+  const payLabel=x.closed?'После удержаний':'По срезу после удержаний'
+  return '<details class="card period"><summary><span class="row"><b>'+months[i]+'</b>'+monthBadge(x.month,x.closed,x.cut,today)+'</span>'+
+   (x.actual?'<span class="row mini"><span>ECC '+fmt(x.actual.ecc)+' / '+fmt(x.plan.ecc)+'</span><b>'+cash(x.net)+'</b></span>':'')+'</summary>'+
+   '<p class="sub">'+esc(x.grade)+(x.cut?' · По '+ru(x.cut)+' включительно':' · Среза пока нет')+'</p>'+
+   '<table><tr><th>KPI</th><th>План</th><th>Факт</th>'+(x.change?'<th>Разница</th>':'')+'</tr>'+
+   keys.map(k=>'<tr><td>'+labels[k]+'</td><td>'+fmt(x.plan[k])+'</td><td>'+fmt(x.actual?.[k])+'</td>'+(x.change?'<td>'+sign(x.change[k])+'</td>':'')+'</tr>').join('')+'</table>'+
+   (x.net!=null?row(payLabel,cash(x.net)):'')+
+   (x.netChange!=null?row('Изменение, сум',sign(x.netChange)):'')+
+   (x.change?'<p class="sub">Разница с предыдущим закрытым месяцем ('+months[(i+11)%12].toLowerCase()+').</p>':'')+
+   (x.incomplete&&x.cut?help('Есть пустые поля порогов или YAP. Расчёт учитывает только заполненные показатели.'):'')+
+   act('myMonth:'+x.month,'Открыть месяц','secondary')+'</details>'
+ }).join('')
+}
+const missingCuts=()=>d.list.filter(x=>x.cut!==lastDay())
+const missingRisks=()=>d.list.filter(x=>['gt','tg','calls','yap'].some(k=>x.settings[k]==null))
+function monthControl(){
+ const p=d.period
+ if(!p||month>d.today.slice(0,7))return ''
+ const missing=missingCuts(),date=ru(lastDay())
+ if(locked())return '<div class="card">'+monthBadge(month,true)+'<h2>'+monthTitle(month)+'</h2>'+
+   '<p>Итоги подтверждены '+time(p.changedAt)+'. Отчёты, планы и график защищены от изменений.</p>'+
+   act('askReopen','Открыть для исправлений','secondary')+'</div>'
+ if(month===d.today.slice(0,7))return ''
+ return '<div class="card">'+monthBadge(month,false,missing.length?null:lastDay(),d.today)+
+   '<h3>'+monthTitle(month)+'</h3>'+
+   '<p class="sub">Срез по '+date+' есть у '+(d.list.length-missing.length)+' из '+d.list.length+'.</p>'+
+   (missing.length?'<p>Нужен срез по '+date+' для '+missing.map(x=>esc(x.name)).join(', ')+'.</p>':
+   !p.canClose?help('Дождись окончания приёма отчётов в 01:00 по Самарканду.'):
+   act('askClose','Проверить и закрыть месяц'))+'</div>'
+}
+function confirmPeriod(closing){
+ if(closing&&$('#rows input[name="selected"]:checked'))return toast('Сначала сохрани выбранные строки или сними отметки.')
+ const missing=missingRisks()
+ const body=closing?'<p>Проверь срез по '+ru(lastDay())+'. После закрытия нельзя менять отчёты, планы и график, пока ты снова не откроешь месяц.</p>'+
+  '<div class="scroll"><table><tr><th>Сотрудник</th><th>ECC</th><th>Meet</th><th>EA</th><th>Часы</th></tr>'+
+  d.list.map(x=>'<tr><td>'+esc(x.name)+'</td>'+keys.map(k=>'<td>'+fmt(x.official?.[k])+'</td>').join('')+'</tr>').join('')+'</table></div>'+
+  (missing.length?help('Есть пустые поля порогов или YAP у '+missing.map(x=>esc(x.name)).join(', ')+'. Пустые поля не дают удержаний.'):''):
+  '<p>Итоги снова будут предварительными. После исправлений подтверди их заново.</p>'
+ modal.innerHTML='<h2>'+monthTitle(month)+'</h2>'+body+'<p class="sub">Сотрудники увидят уведомление в «Моих задачах».</p>'+
+   act((closing?'closeMonth':'reopenMonth')+':'+d.revision,closing?'Подтвердить и закрыть':'Открыть месяц')+act('cancel','Отмена','secondary')
+ modal.showModal()
+}
 let editId=''
 function reports(){
+ if(locked())return '<h1>Итоги месяца</h1>'+monthControl()+act('team','Смотреть результаты','secondary')
  const future=month>d.today.slice(0,7)
  if(future)reportType='settings'
  const settings=reportType==='settings'
@@ -239,6 +315,7 @@ function reports(){
  if(!reportDate.startsWith(month))reportDate=max
  if(!chosen.length)return emptyMonth()
  return (future?'<h1>Планы на месяц</h1>':'<h1>Внести данные</h1>')+
+ (!editId?monthControl():'')+
  (!editId&&!future?item('paste','edit','Вставить отчёт из Telegram','Распознать сообщение и проверить цифры','mint'):'')+
  (!editId?item('manager','chart','План координатора','Отдельный план на месяц'):'')+
  (future?'':tabs('rep',reportType,{official:'Срез',manual:'За день',settings:'План и YAP'}))+'<form id="rows">'+
@@ -438,7 +515,7 @@ function paceView(x){
  '<p class="sub">'+(p.shifts?'Среднее на оставшиеся смены и часы округлено вверх до десятых.':'Оставшихся смен пока нет. Проверь календарь.')+'</p>'+act('calendar:'+x.id,'Открыть график','secondary')+'</div>'
 }
 function pendingView(x,date){
- return (x.pending||[]).filter(t=>!date||t.date===date).map(t=>help('Отчёт от '+ru(t.date)+' пока не включён в KPI. Не хватает данных по полям '+keys.filter(k=>t.values[k]==null).map(k=>labels[k]).join(', ')+'.'+(admin()?act('paste:'+x.id+':'+t.date,'Дополнить отчёт','secondary'):''))).join('')
+ return (x.pending||[]).filter(t=>!date||t.date===date).map(t=>help('Отчёт от '+ru(t.date)+' пока не включён в KPI. Не хватает данных по полям '+keys.filter(k=>t.values[k]==null).map(k=>labels[k]).join(', ')+'.'+(admin()&&!locked()?act('paste:'+x.id+':'+t.date,'Дополнить отчёт','secondary'):''))).join('')
 }
 function myTasks(){
  const x=me(),messages=d.messages||[],n=unread(),q=activeExam()
@@ -473,7 +550,7 @@ function manager(){
  '<div class="card">'+keys.map(k=>{
  const fact=sum(list.map(x=>x.current),k),forecast=sum(list.map(x=>x.le),k),p=plan?.[k]
  return '<div class="metric">'+row(labels[k],fmt(fact)+(p?' из '+fmt(p):''))+(p?rail(pct(fact,p))+row(pct(fact,p)+'%',leBadge(forecast,p)):'')+'</div>'
- }).join('')+'</div><form id="manager"><div class="grid">'+keys.map(k=>field(k,labels[k],plan?.[k]??'','number','required min="1" step="'+(k==='h'?'0.01':'1')+'" max="'+(k==='h'?'9999':'1000000')+'"')).join('')+'</div>'+submit('Сохранить мой план')+'</form>'
+ }).join('')+'</div>'+(locked()?help('Месяц закрыт.'):'<form id="manager"><div class="grid">'+keys.map(k=>field(k,labels[k],plan?.[k]??'','number','required min="1" step="'+(k==='h'?'0.01':'1')+'" max="'+(k==='h'?'9999':'1000000')+'"')).join('')+'</div>'+submit('Сохранить мой план')+'</form>')
 }
 function calendar(){
  const x=curPerson()
@@ -492,7 +569,7 @@ function calendar(){
  const duration=visits.reduce((n,v)=>n+Math.max(0,Date.parse(v.end||d.now)-Date.parse(v.start))/3600000,0)
  return '<h1>График и выходы</h1>'+(admin()?pickEmployee():staffTitle(x))+
  '<div class="card"><div class="week">'+'Пн Вт Ср Чт Пт Сб Вс'.split(' ').map(v=>'<small>'+v+'</small>').join('')+'<i></i>'.repeat(dow)+days+'</div><p class="sub">Часы — план · ✓ — был выход</p></div>'+
- (admin()?act('schedule','Изменить график','secondary'):'')+
+ (admin()&&!locked()?act('schedule','Изменить график','secondary'):'')+
  (report.partial?pendingView(x,chosenDay):'')+
  '<h2>'+ru(chosenDay)+'</h2><div class="card">'+(s?row('Начало · '+s.start,fmt(s.h)+' ч по плану')+'<p class="sub">'+esc(s.place)+'</p>':'По графику смены нет')+
  (visits.length?row('Время на точках',fmt(duration)+' ч'):'')+row('В дневном отчёте',day?fmt(day.h)+' ч':report.label||report.status)+'</div>'+
@@ -682,7 +759,7 @@ function actions(k,v,i){
    const msg=d.messages.find(t=>t.id===Number(v))
    if(!msg)return
    const next=msg.destination==='results'?'card':msg.destination
-   if(next==='card'){detail='kpi';mode='current'}
+   if(next==='card'){detail='kpi';mode=msg.message.startsWith('Итоги за ')?'official':'current'}
    if(next==='calendar')chosenDay=msg.day
    if(next==='library'){category='all';queryText=''}
    if(msg.day.slice(0,7)!==month&&next!=='library'){month=msg.day.slice(0,7);return load({action:'dashboard'},next)}
@@ -762,8 +839,8 @@ function render(){
  
  const role=lab?people[person]:roles[d.role]
  const header='<div class="bar">'+(page==='home'?brand:act('back','Назад','iconbtn')+'<span class="lab">SFP · ТЕСТ</span>')+'<button type="button" aria-label="Обновить данные" class="iconbtn" data-a="refresh">'+icon('sync')+'</button></div><div class="date">'+(lab?act('roles',icon('person')+role):'<span class="sub">'+esc(role)+'</span>')+
- act('month',icon('cal')+months[+month.slice(5)-1]+' '+month.slice(0,4))+'</div>'
- const views={home,card,...(staff()?{tasks:myTasks}:{}),...(!staff()?{team:roster,diff:diffPage}:{}),...(!viewer()?{learn,quiz,calendar,profile:passport,library,material}:{}),...(admin()?{annual:byYear,reports,assign:assignment,create:createExam,paste,manager,compose,schedule,attendance}:{})}
+ (page==='myYear'?'':act('month',icon('cal')+monthTitle(month)))+'</div>'
+ const views={home,card,...(staff()?{tasks:myTasks,myYear}:{}),...(!staff()?{team:roster,diff:diffPage}:{}),...(!viewer()?{learn,quiz,calendar,profile:passport,library,material}:{}),...(admin()?{annual:byYear,reports,assign:assignment,create:createExam,paste,manager,compose,schedule,attendance}:{})}
  if(!Object.hasOwn(views,page))page='home'
  app.innerHTML=header+views[page]()+'<div class="legal">'+(lab?'Закрытый тест · Условные данные<br>':'Тестовая версия · ')+time(d.now)+' · Самарканд</div>'
  if(page==='create')examButton()
@@ -797,8 +874,20 @@ document.addEventListener('click',e=>{
  if(k==='cancel'){modal.close();if(['home','quiz','learn','tasks','material'].includes(page))render();return}
  if(k==='roles'&&lab)return pop('<h2>Проверка доступа</h2><p class="sub">Только для владельца этого стенда. Каждый вход использует отдельную учётную запись.</p>'+Object.keys(people).map(p=>act('as:'+p,people[p]+(p===person?' ✓':''),'')).join(''))
  if(k==='as'&&lab&&Object.hasOwn(people,v)){person=v;clearState();return load()}
+ if(k==='myYear'&&staff()&&/^20[0-9]{2}$/.test(v))return load({action:'myYear',month:v+'-01'},'myYear')
+ if(k==='myMonth'&&staff()&&personal?.rows.some(x=>x.month===v&&!x.empty)){
+   month=v;clearState();detail='kpi';mode='official';return load({action:'dashboard'},'card')
+ }
+ if(k==='askClose'&&admin()&&d.period?.canClose&&!locked()&&d.list.length&&!missingCuts().length)return confirmPeriod(true)
+ if(k==='askReopen'&&admin()&&locked())return confirmPeriod(false)
+ if(['closeMonth','reopenMonth'].includes(k)&&admin()&&modal.open&&page==='reports'){
+   modal.close();editId='';reportType='official'
+   return load({action:k,revision:Number(v)},'reports',k==='closeMonth'?'Месяц закрыт':'Можно внести исправления')
+ }
+ if(admin()&&locked()&&['schedule','paste','rep','edit','acceptReport'].includes(k))return go('reports')
  if(k==='month')return pop('<h2>Период</h2><form id="month"><label>Месяц<input type="month" name="month" min="2000-01" max="2099-12" value="'+month+'" required></label>'+submit('Показать')+'</form><p class="sub">Для примера доступны ноябрь и декабрь 2026.</p>')
  if(k==='back'){
+  if(page==='myYear')return go('card')
   if(page==='material'||page==='compose')return go('library')
   if(page==='schedule')return go('calendar')
   if(page==='library')return go('learn')
@@ -806,6 +895,8 @@ document.addEventListener('click',e=>{
   if(page==='calendar')return go(staff()?'tasks':'attendance')
   if(page==='attendance'||page==='manager'||(page==='profile'&&admin()))return go('team')
   if(page==='quiz')return go(quizBack);if(page==='create'||page==='assign')return go('learn');if(page==='card'&&!staff())return go('team');team='all';return go('home')}
+ if(k==='refresh'&&page==='myYear'&&staff())return load({action:'myYear',month:personal.year+'-01'},'myYear')
+ if(k==='refresh'&&page==='reports'&&locked())return load()
  if(k==='refresh'&&['create','assign','reports','schedule','compose','paste','manager'].includes(page)){toast('Сохрани изменения или вернись назад');return}
  if(k==='refresh'){if(!d)return load();if(page==='annual')return load({action:'annual'},'annual');return load({action:'dashboard'},['create','reports','assign'].includes(page)?'home':page)}
  if(k==='person'){id=v;detail='kpi';mode='current';return go('card')}
