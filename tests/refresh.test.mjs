@@ -41,7 +41,7 @@ test('same-day reports stay separate and replacing daily totals with an official
 async function client(role='HOSTESS'){
  const raw=snapshot(role),timers=new Map(),listeners={},calls=[]
  const app={setAttribute(){},removeAttribute(){},classList:{add(){},remove(){}}}
- const modal={close(){this.open=false},replaceChildren(){}}
+ const modal={showModal(){this.open=true},close(){this.open=false},replaceChildren(){}}
  const document={hidden:false,querySelector:s=>({'#app':app,'#modal':modal,'#toast':{}}[s]),
   addEventListener:(name,fn)=>{listeners[name]=fn}}
  const context=createContext({
@@ -66,7 +66,7 @@ async function client(role='HOSTESS'){
  }
  const click=a=>listeners.click({target:{closest:()=>({dataset:{a}})}})
  const hide=value=>{document.hidden=value;listeners.visibilitychange()}
- return {raw,app,modal,context,calls,run,tick,click,hide,timers}
+ return {raw,app,modal,context,calls,run,tick,click,hide,timers,listeners}
 }
 
 test('KPI and pay tabs refresh in place and use only the active month',async()=>{
@@ -202,4 +202,141 @@ test('shift reminder opens its own date and the attendance screen remains privat
  const observer=await client('OBSERVER')
  observer.click('attendance')
  assert.equal(observer.run('page'),'home')
+})
+
+const readyBlock='Когда начинается отчётный день?\r\n− В полночь\r\n+ В 01:00\r\n— В 02:00\r\n\r\nГде посмотреть план?\n+ В кабинете\n- В чате'
+const trial=()=>({
+ id:'00000000-0000-4000-8000-000000000001',title:'Бриф',opened:month+'-15T07:20:00Z',deadline:month+'-15T07:45:00Z',
+ pass:80,questions:[{text:'Простой',options:['A','B'],correct:0},{text:'Сложный',options:['C','D'],correct:1},{text:'Третий',options:['E','F'],correct:0}],
+ attempts:[{id:'T01',answers:{0:0,1:1,2:0},submitted:month+'-15T07:26:00Z'},{id:'T02',answers:{0:0,1:0}},{id:'T03',answers:{}},{id:'T04',answers:{}}]
+})
+const brief=()=>({id:'00000000-0000-4000-8000-000000000002',title:'Бриф',body:'Текст',category:'brief',audience:'IQOS',posted:month+'-15T07:10:00Z',read:[]})
+
+test('training import checks each question, supports iPhone punctuation and escapes pasted text',async()=>{
+ const {run,context}=await client('ADMIN')
+ const parse=value=>{context.value=value;return run('parseQuestions(value)')}
+ const items=parse(readyBlock)
+ assert.equal(items.length,2)
+ assert.equal(items[0].correct,1)
+ assert.equal(items[1].correct,0)
+ assert.equal(items[0].options[1],'В 01:00')
+ for(const input of ['','Q\n+ A','Q\n+ A\n+ B','Q\n- A\n- B','Q\n+ A\n- a','Q\n+ A\nB','Q\n+\n- B','Q\n+ A\n- B\n- C\n- D\n- E\n- F\n- G',Array(41).fill('Q\n+ A\n- B').join('\n\n')]){
+  assert.throws(()=>parse(input))
+ }
+ assert.equal(parse(Array(40).fill('Q\n+ A\n- B').join('\n\n')).length,40)
+ parse('<img>\n+ <b>\n- B')
+ const editor=run('editor(parseQuestions(value)[0])')
+ assert.match(editor,/&lt;img&gt;/)
+ assert.doesNotMatch(editor,/<img>|<b>/)
+})
+
+test('brief audience is preselected, import is editable and only the final submit launches a test',async()=>{
+ const {raw,app,context,click,calls,tick,listeners}=await client('ADMIN')
+ raw.roster[1].team='B&B'
+ raw.materials=[brief()]
+ await tick(30000)
+ const elements={'#exam .submit':{},'#bulkPanel':{open:true},'#bulkQuestions':{value:readyBlock},'#bulkStatus':{},'#questions':{}}
+ const section=q=>({
+  querySelector:key=>key==='textarea'?{value:q.text}:q.correct>=0?{value:q.correct}:null,
+  querySelectorAll:()=>q.options.map(value=>({value}))
+ })
+ const form=elements['#exam']={id:'exam',querySelectorAll:()=>[section({text:'',options:['','',''],correct:-1})]}
+ const query=context.document.querySelector
+ context.document.querySelector=k=>elements[k]||query(k)
+ context.document.querySelectorAll=()=>[{}]
+ click('learn')
+ click('library')
+ click('openMaterial:'+raw.materials[0].id)
+ click('fromBrief')
+ assert.match(app.innerHTML,/Вставить готовые вопросы/)
+ assert.match(app.innerHTML,/value="T01" checked/)
+ assert.doesNotMatch(app.innerHTML,/value="T02"/)
+ assert.match(elements['#exam .submit'].textContent,/1 чел/)
+ click('fillQuestions')
+ assert.equal(elements['#bulkQuestions'].value,'')
+ assert.equal((elements['#questions'].innerHTML.match(/card question/g)||[]).length,2)
+ assert.equal(calls.length,2)
+ form.querySelectorAll=()=>[section({text:'Изменено',options:['A','B'],correct:1})]
+ context.FormData=class {
+  getAll(){return ['T01']}
+  get(k){return {title:'Бриф',minutes:'10',pass:'80'}[k]}
+ }
+ const submit=()=>listeners.submit({preventDefault(){},target:form})
+ elements['#bulkQuestions'].value='Неприменённые вопросы'
+ await submit()
+ assert.equal(calls.length,2)
+ elements['#bulkQuestions'].value=''
+ await submit()
+ assert.deepEqual(calls.at(-1),{month,action:'start',recipients:['T01'],title:'Бриф',minutes:10,pass:80,questions:[{text:'Изменено',options:['A','B'],correct:1}]})
+})
+
+test('an assigned test appears while reading the brief and results stay hidden until the group finishes',async()=>{
+ const {raw,app,click,tick,run,modal}=await client()
+ raw.materials=[brief()]
+ await tick(30000)
+ click('openMaterial:'+raw.materials[0].id)
+ assert.doesNotMatch(app.innerHTML,/Пройти тест/)
+ const q=trial()
+ q.attempts[0]={id:'T01',answers:{0:0}}
+ raw.quizzes=[q]
+ await tick(7000)
+ assert.match(app.innerHTML,/Пройти тест/)
+ click('quiz:'+q.id)
+ assert.doesNotMatch(app.innerHTML,/ · верно|Темы для разбора|T02/)
+ click('askFinish:'+q.id)
+ assert.match(modal.innerHTML,/Без ответа осталось 2 из 3/)
+ click('cancel')
+ q.attempts[0].submitted=raw.now
+ await tick(7000)
+ assert.match(app.innerHTML,/Ответы приняты/)
+ assert.doesNotMatch(app.innerHTML,/ · верно|33%/)
+ q.closed=raw.now
+ await tick(7000)
+ assert.match(app.innerHTML,/33%/)
+ assert.match(app.innerHTML,/Нет ответа/)
+ assert.doesNotMatch(app.innerHTML,/по группе|Темы для разбора/)
+ click('back')
+ assert.equal(run('page'),'material')
+})
+
+test('group review uses only scored attempts, puts questions with errors first and handles all absent',async()=>{
+ const {raw,app,click,tick}=await client('ADMIN')
+ const q=trial()
+ raw.quizzes=[q]
+ await tick(30000)
+ click('quiz:'+q.id)
+ assert.match(app.innerHTML,/Завершили 1 из 4/)
+ assert.doesNotMatch(app.innerHTML,/Темы для разбора/)
+ raw.now=q.deadline
+ await tick(7000)
+ assert.match(app.innerHTML,/67% <small>· 4 из 6/)
+ assert.match(app.innerHTML,/<strong>2<\/strong><small>Пропуск/)
+ assert.match(app.innerHTML,/<strong>1<\/strong><small>На разбор/)
+ assert.ok(app.innerHTML.indexOf('Сложный')<app.innerHTML.indexOf('Простой'))
+ assert.match(app.innerHTML,/пропустили вопрос — 1 из 2/)
+ q.attempts=q.attempts.map(({id})=>({id,answers:{}}))
+ await click('refresh')
+ assert.match(app.innerHTML,/Никто не приступил/)
+ assert.doesNotMatch(app.innerHTML,/NaN|undefined|0 из 0/)
+})
+
+test('a background poll cannot discard an answer or navigate back after the reader leaves',async()=>{
+ const {raw,click,tick,run,calls,context}=await client()
+ const q=trial()
+ q.attempts=[{id:'T01',answers:{}}]
+ raw.quizzes=[q]
+ await tick(30000)
+ click('quiz:'+q.id)
+ const fetch=context.fetch
+ let release
+ context.fetch=()=>new Promise(resolve=>{release=resolve})
+ const pending=tick(7000)
+ assert.equal(run('busy'),false)
+ context.fetch=fetch
+ await click('option:'+q.id+':0:1')
+ assert.equal(calls.at(-1).action,'answer')
+ click('back')
+ release({ok:true,json:async()=>project(raw,cmd)})
+ await pending
+ assert.equal(run('page'),'learn')
 })

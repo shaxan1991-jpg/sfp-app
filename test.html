@@ -51,6 +51,7 @@ table{border-collapse:collapse;width:100%;font-size:.92rem}td,th{padding:9px 2px
 .week button{border-radius:11px;display:flex;flex-direction:column;gap:1px;padding:3px 0;min-width:0;min-height:48px;color:var(--muted);font-size:.98rem}
 .week small{font-size:.76rem}.week .planned{background:var(--soft);color:var(--blue)}.week .worked{box-shadow:inset 0 -3px #169e91}.week .picked{background:#164d9f;color:white}
 .workdays label{display:grid;justify-items:center;gap:3px}.hours{border:0;min-width:0;margin:0;padding:0}.hours[hidden]{display:none}
+.live-test{position:sticky;top:8px;z-index:1}.live-test .item{border-color:var(--blue)}
 .reading{font-size:1.05rem;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}.rail.official i{background:#477cd7}
 .caution{color:#925e06}.danger{color:#b92739}.search{display:flex;gap:8px;align-items:center}.search button{width:auto}
 .card .metric .row{flex-wrap:wrap}.card .sub{margin-top:6px}summary{cursor:pointer;font-weight:650}
@@ -115,7 +116,7 @@ const visible=()=>d.list.filter(m=>team==='all'||m.team===team)
 function toast(s){$('#toast').textContent=s;$('#toast').hidden=false;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('#toast').hidden=true,3500)}
 function pop(html){modal.innerHTML=html+act('cancel','Закрыть','secondary');modal.showModal()}
 function go(p){page=p;render();window.scrollTo(0,0)}
-function clearState(){reportFilter='all';chosenDay='';category='all';materialId='';queryText='';linkedBrief=null;draftReport=null;mode='current';editId='';seq++;d=null;annual=[];id='';selectedQuiz='';page='home';detail='kpi';team='all';reportDate='';historyType='official';clearTimeout(statTimer);modal.close();modal.replaceChildren();app.innerHTML=brand+empty('Загружаем кабинет…')}
+function clearState(){quizBack='learn';reportFilter='all';chosenDay='';category='all';materialId='';queryText='';linkedBrief=null;draftReport=null;mode='current';editId='';seq++;d=null;annual=[];id='';selectedQuiz='';page='home';detail='kpi';team='all';reportDate='';historyType='official';clearTimeout(statTimer);modal.close();modal.replaceChildren();app.innerHTML=brand+empty('Загружаем кабинет…')}
 const errors={AUTH:'Откройте приложение через тестового бота. Для входа нужна действующая привязка.',DENIED:'Для этого аккаунта нет доступа.',INVALID:'Проверьте дату и значения полей.',CONFLICT:'Данные изменились. Обновите экран перед сохранением.',CLOSED:'Тест или попытка уже завершены.',UNAVAILABLE:'Сервер временно недоступен. Обновите страницу.'}
 async function request(body){
   const headers={'Content-Type':'application/json'}
@@ -132,22 +133,25 @@ async function request(body){
 }
 async function load(body={action:'dashboard'},next=page,msg='',silent=false){
  if(busy)return
- const n=++seq;busy=true;app.setAttribute('aria-busy','true');if(!silent)app.classList.add('loading')
+ const background=silent&&body.action==='dashboard'&&['material','quiz'].includes(page)
+ const n=++seq
+ const stale=()=>n!==seq||background&&(page!==next||modal.open)
+ if(!background){busy=true;app.setAttribute('aria-busy','true');if(!silent)app.classList.add('loading')}
  try{
   const r=await request(body)
-  if(n!==seq)return
+  if(stale())return
   if(body.action==='preview'&&draftReport){draftReport.values=r.parsed;draftReport.revision=r.revision}
   if(body.action==='annual')annual=r.rows
   else{if(d&&d.role!==r.role)throw Error('DENIED');d=r;offset=Date.parse(d.now)-Date.now()}
   if(silent){const y=scrollY;page=next;render();window.scrollTo(0,y)}else go(next)
   if(msg)toast(msg)
  }catch(e){
-  if(n!==seq)return
+  if(stale())return
   const s=body.action==='preview'&&e.message==='INVALID'?'Не распознал показатели. Проверь названия и значения.':errors[e.message]||errors.UNAVAILABLE
   if(!d||['AUTH','DENIED'].includes(e.message)){
     clearState();app.innerHTML=brand+empty(s+act('refresh','Повторить'))
   }else{toast(s);if(['CLOSED','CONFLICT'].includes(e.message))setTimeout(()=>load({action:'dashboard'},'home'),1200)}
- }finally{busy=false;app.removeAttribute('aria-busy');app.classList.remove('loading')}
+ }finally{if(!background){busy=false;app.removeAttribute('aria-busy');app.classList.remove('loading')}}
 }
 
 function home(){
@@ -263,15 +267,101 @@ const example=[
  {text:'Где посмотреть своё задание после полевого обучения?',options:['В разделе «Обучение»','В истории KPI','В прогнозе зарплаты'],correct:0},
  {text:'По каким данным рассчитывается зарплата в приложении?',options:['По сообщениям группы','По официальному срезу','По оценке за тест'],correct:1},
  {text:'Что нужно сделать после загрузки отчёта в Smartbol?',options:['Пройти тест повторно','Изменить грейд','Подтвердить загрузку в задании'],correct:2}]
-function editor(q={text:'',options:['','',''],correct:0}){
+function editor(q={text:'',options:['','',''],correct:-1}){
  return '<section class="card question"><div class="row"><h3>Вопрос</h3>'+act('remove','Удалить','smallbtn')+'</div><label>Текст вопроса<textarea rows="2" maxlength="500" required>'+esc(q.text)+'</textarea></label><p class="sub">Отметь верный вариант</p>'+q.options.map((v,i)=>'<label class="flex"><input required type="radio" name="right'+counter+'" value="'+i+'" '+(i===q.correct?'checked':'')+'><input type="text" maxlength="220" value="'+esc(v)+'" placeholder="Ответ '+(i+1)+'" required></label>').join('')+'</section>'
 }
 let counter=0
+let quizBack='learn'
+function parseQuestions(input){
+ const text=input.replace(/\r\n?/g,'\n').trim()
+ if(!text)throw Error('Сначала вставь вопросы с ответами.')
+ const blocks=text.split(/\n(?:[ \t]*\n)+/)
+ if(blocks.length>40)throw Error('В одном тесте может быть до 40 вопросов.')
+ return blocks.map((block,index)=>{
+  const [title,...lines]=block.split('\n').map(s=>s.trim())
+  const fail=why=>{throw Error('Вопрос '+(index+1)+'. '+why)}
+  if(!title||title.length>500||/^[+−–—-]\s/.test(title))fail('Проверь текст вопроса и пустую строку между вопросами.')
+  if(lines.length<2||lines.length>6)fail('Нужно от 2 до 6 вариантов ответа.')
+  let correct=-1
+  const options=lines.map((line,i)=>{
+   if(!/^[+−–—-]/.test(line))fail('Поставь + или − перед каждым ответом.')
+   if(line[0]==='+'){
+    if(correct!==-1)fail('Оставь один правильный ответ со знаком +.')
+    correct=i
+   }
+   const value=line.slice(1).trim()
+   if(!value||value.length>220)fail('Длина ответа от 1 до 220 символов.')
+   return value
+  })
+  if(correct<0)fail('Отметь правильный ответ знаком +.')
+  if(new Set(options.map(v=>v.toLowerCase())).size!==options.length)fail('Варианты ответа повторяются.')
+  return {text:title,options,correct}
+ })
+}
+function readQuestions(form){
+ return Array.from(form.querySelectorAll('.question'),section=>({
+  text:section.querySelector('textarea').value.trim(),
+  options:Array.from(section.querySelectorAll('input[type=text]'),x=>x.value.trim()),
+  correct:Number(section.querySelector(':checked')?.value??-1)
+ }))
+}
+function fillQuestions(){
+ const field=$('#bulkQuestions'),note=$('#bulkStatus')
+ try{
+  const imported=parseQuestions(field.value)
+  const prior=readQuestions($('#exam'))
+  const replace=(!linkedBrief&&JSON.stringify(prior)===JSON.stringify(example))||
+    (prior.length===1&&!prior[0].text&&prior[0].options.every(v=>!v))
+  if((replace?0:prior.length)+imported.length>40)throw Error('Всего можно добавить до 40 вопросов.')
+  const box=$('#questions'),html=imported.map(q=>{counter++;return editor(q)}).join('')
+  if(replace)box.innerHTML=html
+  else box.insertAdjacentHTML('beforeend',html)
+  field.value='';note.textContent='';$('#bulkPanel').open=false
+  toast('Добавлено вопросов — '+imported.length+'. Проверь ответы перед запуском.')
+ }catch(e){note.textContent=e.message}
+}
+function bulkPanel(){
+ return '<details id="bulkPanel" class="card"><summary>Вставить готовые вопросы</summary>'+
+ '<p class="sub">В первой строке напиши вопрос. Отметь верный ответ знаком +, остальные знаком −. Между вопросами оставь пустую строку.</p>'+
+ '<label>Вопросы с ответами<textarea id="bulkQuestions" rows="6" maxlength="78000" placeholder="Когда начинается новый отчётный день?&#10;− В полночь&#10;+ В 01:00&#10;− В 02:00"></textarea></label>'+
+ '<p class="sub">Готовый блок заменит исходный пример. Если ты уже изменил вопросы, он добавится в конец.</p>'+
+ '<p role="alert" class="danger" id="bulkStatus"></p>'+act('fillQuestions','Добавить в тест','secondary')+'</details>'
+}
+function examButton(){
+ const count=document.querySelectorAll('#exam input[name=to]:checked').length
+ const button=$('#exam .submit')
+ button.textContent=count?'Начать тестирование · '+count+' чел.':'Выбери участников'
+ button.disabled=!count
+}
+function resultSummary(q){
+ const graded=q.attempts.filter(t=>!t.absent)
+ const passed=graded.filter(t=>t.passed).length
+ const right=graded.reduce((sum,t)=>sum+t.right,0),all=graded.length*q.questions.length
+ const stat=(label,n)=>'<div><strong>'+n+'</strong><small>'+label+'</small></div>'
+ return '<section class="hero"><div class="title">Верных ответов по группе</div><div class="big">'+(all?pct(right,all)+'% <small>· '+right+' из '+all+'</small>':'Нет ответов')+'</div>'+
+ '<div class="sub">Пропуски теста не входят в расчёт</div><div class="trio">'+stat('Прошли',passed)+stat('На разбор',graded.length-passed)+stat('Пропуск',q.attempts.length-graded.length)+'</div></section>'
+}
+function reviewQuestions(q){
+ const n=q.attempts.filter(t=>!t.absent).length
+ if(!n)return help('Никто не приступил к тесту.')
+ const questions=q.questions.map((t,i)=>({...t,number:i+1})).sort((a,b)=>b.wrong-a.wrong)
+ const block=t=>'<div class="card wrap"><b>'+t.number+'. '+esc(t.text)+'</b><p class="sub">Ошиблись или пропустили вопрос — '+t.wrong+' из '+n+'</p><p class="pos">Верно · '+esc(t.options[t.correct])+'</p></div>'
+ const missed=questions.filter(t=>t.wrong),clear=questions.filter(t=>!t.wrong)
+ return '<h2>Темы для разбора</h2>'+(missed.length?missed.map(block).join(''):help('Все участники ответили правильно.'))+
+ (clear.length?'<details class="card"><summary>Без ошибок · '+clear.length+'</summary>'+clear.map(block).join('')+'</details>':'')
+}
+function liveExamLink(){
+ const q=activeExam()
+ if(!q)return ''
+ const label=admin()?'Смотреть ответы':q.attempts[0]?.done?'Ответы приняты':'Пройти тест'
+ return '<div class="live-test">'+item('quiz:'+q.id,'learn',label,esc(q.title)+' · до '+time(q.deadline),'violet')+'</div>'
+}
+
 function createExam(){
  return '<h1>Тест после брифа</h1>'+(linkedBrief?'<details open class="card"><summary>'+esc(linkedBrief.title)+'</summary><p class="reading">'+esc(linkedBrief.body)+'</p></details>'+help('Составь вопросы и отметь верные ответы. Группа уже выбрана.'):help('Готовый пример можно изменить. Отсчёт начнётся для всех выбранных сотрудников одновременно.'))+
  '<form id="exam">'+field('title','Название',linkedBrief?linkedBrief.title.slice(0,100):'Как пользоваться кабинетом','text','required maxlength="100"')+
  '<div class="grid">'+field('minutes','Минут',15,'number','min="1" max="120" required')+field('pass','Порог, %',80,'number','min="1" max="100" required')+'</div>'+
- '<div id="questions">'+(linkedBrief?[undefined]:example).map(q=>{counter++;return editor(q)}).join('')+'</div>'+act('add','Добавить вопрос','secondary')+targetList()+submit('Начать тестирование')+'</form>'
+ bulkPanel()+'<div id="questions">'+(linkedBrief?[undefined]:example).map(q=>{counter++;return editor(q)}).join('')+'</div>'+act('add','Добавить вопрос','secondary')+targetList()+submit('Начать тестирование')+'</form>'
 }
 function watch(){
  const e=$('#timer')
@@ -288,13 +378,14 @@ function quiz(){
  let h='<h1 class="wrap">'+esc(q.title)+'</h1><p>Вопросов — '+total+' · Порог '+q.pass+'%</p>'
  h+=ended?'<span class="pill good">Завершён · '+time(q.closedAt||q.deadline)+'</span>':'<section class="hero"><div class="title">Осталось времени</div><div id="timer" class="big" data-end="'+q.deadline+'">…</div><div class="sub">Ответы сохраняются автоматически</div></section>'
  if(admin()){
+  if(ended)h+=resultSummary(q)
   h+='<h2>Завершили '+q.attempts.filter(x=>x.done&&!x.absent).length+' из '+q.attempts.length+'</h2>'
-  h+=q.attempts.map(t=>'<div class="card">'+row(nameOf(t.id),t.absent?'—':t.done?t.score+'%':t.count+' / '+total)+rail(pct(t.count,total))+'<small>'+(t.absent?'Пропустил тест':t.done?(t.passed?'Порог пройден':'Нужен разбор')+(t.submitted?' · '+time(t.submitted):' · Автозавершение'):t.count?'Отвечает':'Ещё не начал')+'</small></div>').join('')
-  h+=ended&&q.attempts.some(t=>!t.absent)?'<h2>Темы для разбора</h2>'+q.questions.map(t=>'<div class="card wrap"><b>'+esc(t.text)+'</b><p class="sub">Ошиблись или пропустили — '+t.wrong+' из '+q.attempts.filter(t=>!t.absent).length+'</p><p class="pos">'+esc(t.options[t.correct])+'</p></div>').join(''):ended?help('Никто не приступил к тесту.'):act('askEnd:'+q.id,'Завершить для всех','secondary')
+  h+=q.attempts.map(t=>'<div class="card">'+row(nameOf(t.id),t.absent?'—':t.done?t.score+'%':t.count+' / '+total)+rail(t.done?t.score||0:pct(t.count,total))+'<small>'+(t.absent?'Пропустил тест':t.done?(t.passed?'Порог пройден':'Нужен разбор')+(t.submitted?' · '+time(t.submitted):' · Автозавершение'):t.count?'Отвечает':'Ещё не начал')+'</small></div>').join('')
+  h+=ended?reviewQuestions(q):act('askEnd:'+q.id,'Завершить для всех','secondary')
  }else if(a.done&&!ended)h+=help('Ответы приняты. Результат появится после завершения общего теста.')
  else {
   h+=a.absent?help('Ты пропустил тест. Оценки нет. Ниже можно посмотреть верные ответы.'):ended?'<div class="card">'+row(a.passed?'Порог пройден':'Нужен разбор',a.score+'%')+'<p>Верных ответов — '+a.right+' из '+total+'</p></div>':'<h2>Ответов '+a.count+' из '+total+'</h2>'
-  h+=q.questions.map((t,i)=>'<section class="card wrap"><b>'+(i+1)+'. '+esc(t.text)+'</b>'+t.options.map((s,j)=>ended?'<p class="'+(t.correct===j?'pos':a.answers[i]===j?'neg':'sub')+'">'+esc(s)+(t.correct===j?' · верно':'')+(a.answers[i]===j?' · твой выбор':'')+'</p>':act('option:'+q.id+':'+i+':'+j,(a.answers[i]===j?'✓ ':'')+esc(s),'answer '+(a.answers[i]===j?'on':''))).join('')+'</section>').join('')
+  h+=q.questions.map((t,i)=>'<section class="card wrap"><b>'+(i+1)+'. '+esc(t.text)+'</b>'+(ended&&!a.absent&&a.answers[i]==null?'<p class="caution">Нет ответа</p>':'')+t.options.map((s,j)=>ended?'<p class="'+(t.correct===j?'pos':a.answers[i]===j?'neg':'sub')+'">'+esc(s)+(t.correct===j?' · верно':'')+(a.answers[i]===j?' · твой выбор':'')+'</p>':act('option:'+q.id+':'+i+':'+j,(a.answers[i]===j?'✓ ':'')+esc(s),'answer '+(a.answers[i]===j?'on':''))).join('')+'</section>').join('')
   if(!ended)h+=act('askFinish:'+q.id,'Сдать тест')
  }
  return h
@@ -457,7 +548,7 @@ function material(){
  const a=d.materials.find(t=>t.id===materialId)
  if(!a)return empty('Материал больше не доступен')
  const to=d.list.filter(x=>a.audience==='all'||x.team===a.audience)
- return '<p class="sub">'+categoryNames[a.category]+' · '+time(a.posted)+'</p><h1 class="wrap">'+esc(a.title)+'</h1><article class="card reading">'+esc(a.body)+'</article>'+
+ return '<p class="sub">'+categoryNames[a.category]+' · '+time(a.posted)+'</p><h1 class="wrap">'+esc(a.title)+'</h1>'+liveExamLink()+'<article class="card reading">'+esc(a.body)+'</article>'+
  (admin()?'<h2>Ознакомились '+to.filter(x=>a.read.some(t=>t.id===x.id)).length+' из '+to.length+'</h2><div class="card">'+to.map(x=>{const t=a.read.find(r=>r.id===x.id);return row(esc(x.name),t?time(t.at):'Ожидается')}).join('')+'</div>'+
  (!activeExam()&&to.length?act('fromBrief','Подготовить тест по материалу'):'')+act('askArchive','Убрать в архив','secondary'):
  a.read.length?'<p class="pos">Ознакомление подтверждено · '+time(a.read[0].at)+'</p>':act('readArticle','Я ознакомился'))
@@ -620,11 +711,12 @@ function render(){
  const views={home,card,...(staff()?{tasks:myTasks}:{}),...(!staff()?{team:roster,diff:diffPage}:{}),...(!viewer()?{learn,quiz,calendar,profile:passport,library,material}:{}),...(admin()?{annual:byYear,reports,assign:assignment,create:createExam,paste,manager,compose,schedule,attendance}:{})}
  if(!Object.hasOwn(views,page))page='home'
  app.innerHTML=header+views[page]()+'<div class="legal">'+(lab?'Закрытый тест · Условные данные<br>':'Тестовая версия · ')+time(d.now)+' · Самарканд</div>'
+ if(page==='create')examButton()
  scheduleRefresh()
 }
 function refreshDelay(resume=false){
  if(!d||document.hidden)return 0
- if(page==='quiz'&&!viewer()&&activeExam())return 7000
+ if(!viewer()&&(page==='material'||page==='quiz'&&activeExam()))return 7000
  if(['home','card','team','diff','profile','attendance','calendar'].includes(page))return 30000
  if(staff()&&['learn','tasks'].includes(page))return 30000
  return resume&&['learn','quiz'].includes(page)?30000:0
@@ -646,7 +738,7 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('button[data-a]')
  if(!b||busy)return
  const [k,v,i,j]=b.dataset.a.split(':')
- if(k==='cancel'){modal.close();if(['home','quiz','learn','tasks'].includes(page))render();return}
+ if(k==='cancel'){modal.close();if(['home','quiz','learn','tasks','material'].includes(page))render();return}
  if(k==='roles'&&lab)return pop('<h2>Проверка доступа</h2><p class="sub">Только для владельца этого стенда. Каждый вход использует отдельную учётную запись.</p>'+Object.keys(people).map(p=>act('as:'+p,people[p]+(p===person?' ✓':''),'')).join(''))
  if(k==='as'&&lab&&Object.hasOwn(people,v)){person=v;clearState();return load()}
  if(k==='month')return pop('<h2>Период</h2><form id="month"><label>Месяц<input type="month" name="month" min="2000-01" max="2099-12" value="'+month+'" required></label>'+submit('Показать')+'</form><p class="sub">Для примера доступны ноябрь и декабрь 2026.</p>')
@@ -657,7 +749,7 @@ document.addEventListener('click',e=>{
   if(page==='paste'){editId='';return go('reports')}
   if(page==='calendar')return go(staff()?'tasks':'attendance')
   if(page==='attendance'||page==='manager'||(page==='profile'&&admin()))return go('team')
-  if(page==='quiz'||page==='create'||page==='assign')return go('learn');if(page==='card'&&!staff())return go('team');team='all';return go('home')}
+  if(page==='quiz')return go(quizBack);if(page==='create'||page==='assign')return go('learn');if(page==='card'&&!staff())return go('team');team='all';return go('home')}
  if(k==='refresh'&&['create','assign','reports','schedule','compose','paste','manager'].includes(page)){toast('Сохрани изменения или вернись назад');return}
  if(k==='refresh'){if(!d)return load();if(page==='annual')return load({action:'annual'},'annual');return load({action:'dashboard'},['create','reports','assign'].includes(page)?'home':page)}
  if(k==='person'){id=v;detail='kpi';mode='current';return go('card')}
@@ -669,19 +761,28 @@ document.addEventListener('click',e=>{
  if(k==='mode'){mode=v;return render()}
  if(k==='create')linkedBrief=null
  if(['team','learn','create','assign','diff'].includes(k))return go(k)
- if(k==='quiz'){selectedQuiz=v;return go('quiz')}
+ if(k==='quiz'){quizBack=page==='material'?'material':'learn';selectedQuiz=v;return go('quiz')}
  if(['reports','edit','rep'].includes(k)&&admin()){reportType=k==='rep'?v:k==='edit'?'settings':'official';editId=k==='edit'?v:'';return go('reports')}
+ if(k==='fillQuestions'&&admin()&&page==='create')return fillQuestions()
  if(k==='add'){if($('form#exam').querySelectorAll('section').length>=40)return toast('До 40 вопросов');counter++;$('#questions').insertAdjacentHTML('beforeend',editor());$('#questions').lastElementChild.querySelector('textarea').focus();return}
  if(k==='remove'){if(document.querySelectorAll('.question').length>1)b.closest('section').remove();else toast('Нужен хотя бы один вопрос');return}
  if(k==='option')return load({action:'answer',quiz:v,index:+i,option:+j},'quiz','',true)
  if(k==='askFinish'&&!d.quizzes.find(q=>q.id===v)?.attempts[0]?.count)return toast('Выбери хотя бы один ответ')
- if(k==='askEnd'||k==='askFinish')return pop('<h2>'+(k==='askEnd'?'Завершить для всех?':'Сдать ответы?')+'</h2><p>Изменить ответы после этого не получится.</p>'+act((k==='askEnd'?'end:':'finish:')+v,'Подтвердить'))
+ if(k==='askFinish'){
+  const q=d.quizzes.find(q=>q.id===v),left=q.questions.length-q.attempts[0].count
+  return pop('<h2>Сдать ответы?</h2>'+(left?help('Без ответа осталось '+left+' из '+q.questions.length+'. Они будут засчитаны как ошибки.'):'')+'<p>После сдачи изменить ответы нельзя.</p>'+act('finish:'+v,'Сдать тест'))
+ }
+ if(k==='askEnd'){
+  const q=d.quizzes.find(q=>q.id===v),left=q.attempts.filter(a=>!a.done).length
+  return pop('<h2>Завершить для всех?</h2><p>Ещё не сдали — '+left+'. Сохраним выбранные ответы. Если ответов нет, отметим пропуск.</p>'+act('end:'+v,'Завершить для всех'))
+ }
  if(['end','finish'].includes(k)){modal.close();return load({action:k,quiz:v},'quiz','Готово')}
  if(['read','uploaded'].includes(k))return load({action:'confirm',step:k,job:v},'learn','Отметка сохранена',true)
  return actions(k,v,i)
 })
 document.addEventListener('change',e=>{
  const a=e.target
+ if(a.name==='to'&&page==='create')examButton()
  if(a.name==='employee'&&page==='calendar'){id=a.value;render()}
  if(a.name==='kind'&&page==='schedule'){const f=$('.hours');f.hidden=f.disabled=a.value==='off'}
  if(a.name==='viewday'&&page==='attendance'&&a.value>=firstDay()&&a.value<=lastDay()){chosenDay=a.value;render()}
@@ -705,9 +806,11 @@ document.addEventListener('submit',e=>{
  if(f.id==='exam'){
  const recipients=fd.getAll('to')
  if(!recipients.length)return toast('Выбери участников')
- const questions=Array.from(f.querySelectorAll('.question'),section=>({text:section.querySelector('textarea').value.trim(),options:Array.from(section.querySelectorAll('input[type=text]'),x=>x.value.trim()),correct:+section.querySelector(':checked').value}))
+ if($('#bulkQuestions').value.trim()){$('#bulkPanel').open=true;return toast('Добавь вставленные вопросы в тест или очисти поле')}
+ const questions=readQuestions(f)
+ if(!questions.length||questions.some(x=>!x.text||x.correct<0||x.options.some(v=>!v)))return toast('Заполни вопросы и отметь верные ответы')
  if(questions.some(x=>new Set(x.options.map(v=>v.toLowerCase())).size!==x.options.length))return toast('Варианты не должны повторяться')
- selectedQuiz=''
+ selectedQuiz='';quizBack='learn'
  return load({action:'start',title:g('title'),minutes:num('minutes'),pass:num('pass'),questions,recipients},'quiz','Тест открыт')
  }
  return submitExtra(f,fd,g,num)
