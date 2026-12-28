@@ -65,6 +65,15 @@ export function telegramCommand(update){
  cmd.month=workDate(m.date,cmd.event).slice(0,7)
  return cmd
 }
+export function validateAttachment(c){
+ check(c&&typeof c==='object'&&!Array.isArray(c))
+ const str=(s,n)=>typeof s==='string'&&s.length>0&&s.length<=n
+ const signature={'application/pdf':'%PDF-','image/jpeg':'\xff\xd8\xff','image/png':'\x89PNG\r\n\x1a\n'}
+ check(Object.hasOwn(signature,c.mime)&&str(c.base64,6990508)&&c.base64.length%4===0&&/^[a-zA-Z0-9+/]+=*$/.test(c.base64))
+ let bin
+ try{bin=atob(c.base64)}catch{invalid()}
+ check(bin.length>=10&&bin.length<=5242880&&bin.startsWith(signature[c.mime]))
+}
 export function validateActivity(c,{code,date,uuid,int,str,num}){
  const extra={manager:['revision','ecc','meet','ea','h'],init:['revision'],import:['id','text','date','revision'],schedule:['id','days','revision'],
   preview:['text'],mark:['event','place'],publish:['title','body','category','audience'],archive:['article'],readArticle:['article'],seen:['through'],attach:['job','mime','base64'],download:['job']}
@@ -93,12 +102,7 @@ export function validateActivity(c,{code,date,uuid,int,str,num}){
  if(a==='readArticle'||a==='archive')check(uuid(c.article))
  if(a==='seen')check(int(c.through,1,Number.MAX_SAFE_INTEGER))
  if(a==='attach'||a==='download')check(uuid(c.job))
- if(a==='attach'){
-   const signature={'application/pdf':'%PDF-','image/jpeg':'\xff\xd8\xff','image/png':'\x89PNG\r\n\x1a\n'}
-   check(Object.hasOwn(signature,c.mime)&&str(c.base64,6990508)&&c.base64.length%4===0&&/^[a-zA-Z0-9+/]+=*$/.test(c.base64))
-   const bin=atob(c.base64)
-   check(bin.length>=10&&bin.length<=5242880&&bin.startsWith(signature[c.mime]))
- }
+ if(a==='attach')validateAttachment(c)
  return c
 }
 const ceilTenth=x=>Math.max(0,Math.ceil(x*10-1e-9)/10)

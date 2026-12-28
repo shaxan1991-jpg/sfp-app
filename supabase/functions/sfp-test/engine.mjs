@@ -1,4 +1,4 @@
-import {validateActivity,activity} from './activity.mjs'
+import {validateActivity,validateAttachment,activity} from './activity.mjs'
 // Transport-independent validation, scoring and projection for SFP Test.
 export const fields = ['ecc','meet','ea','h']
 const grades = ['Базовый','Уверенный','Мастер']
@@ -14,7 +14,7 @@ export function validate(c) {
   check(c && typeof c==='object' && !Array.isArray(c))
   const extra={dashboard:[],annual:[],reports:['source','date','rows','revision'],settings:['rows','revision'],
     start:['title','minutes','pass','questions','recipients'],end:['quiz'],answer:['quiz','index','option'],finish:['quiz'],
-    assign:['date','topic','note','due','rows'],confirm:['job','step']}
+    assign:['date','topic','note','due','rows','file'],confirm:['job','step']}
   check(typeof c.month==='string' && /^20\d\d-(0[1-9]|1[012])$/.test(c.month))
   check(typeof c.action==='string')
   const custom=validateActivity(c,{code,date,uuid,int,str,num})
@@ -26,7 +26,13 @@ export function validate(c) {
     if(c.action!=='settings')check(date(c.date)&&c.date.startsWith(c.month+'-'))
     if(c.action!=='assign')check(int(c.revision,1,Number.MAX_SAFE_INTEGER))
     if(c.action==='reports')check(['manual','telegram','official'].includes(c.source))
-    if(c.action==='assign')check(str(c.topic,120)&&str(c.note,1500)&&date(c.due)&&c.due>=c.date)
+    if(c.action==='assign'){
+      check(str(c.topic,120)&&str(c.note,1500)&&date(c.due)&&c.due>=c.date)
+      if(Object.hasOwn(c,'file')){
+        check(c.rows.length===1&&c.file&&Object.keys(c.file).every(k=>['mime','base64'].includes(k)))
+        validateAttachment(c.file)
+      }
+    }
     for (const row of c.rows) {
       check(code(row?.id))
       if(c.action==='assign') continue
@@ -146,4 +152,3 @@ export function project(raw,c) {
   }
   return data
 }
-

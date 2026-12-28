@@ -90,7 +90,7 @@ export async function handle(req,env,db=rpc) {
     const body=await req.text()
     if(body.length>7100000)return fail('INVALID',400)
     const obj=JSON.parse(body)
-    if(body.length>80000&&obj?.action!=='attach')return fail('INVALID',400)
+    if(body.length>80000&&obj?.action!=='attach'&&!(obj?.action==='assign'&&obj.file?.base64&&body.length-obj.file.base64.length<=80000))return fail('INVALID',400)
     cmd=validate(obj)
   } catch {return fail('INVALID',400)}
   try{return json(project(await db(principal,cmd.action==='preview'?{action:'dashboard',month:cmd.month}:cmd,env),cmd))}

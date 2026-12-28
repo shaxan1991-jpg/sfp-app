@@ -116,12 +116,12 @@ const visible=()=>d.list.filter(m=>team==='all'||m.team===team)
 function toast(s){$('#toast').textContent=s;$('#toast').hidden=false;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('#toast').hidden=true,3500)}
 function pop(html){modal.innerHTML=html+act('cancel','Закрыть','secondary');modal.showModal()}
 function go(p){page=p;render();window.scrollTo(0,0)}
-function clearState(){quizBack='learn';reportFilter='all';chosenDay='';category='all';materialId='';queryText='';linkedBrief=null;draftReport=null;mode='current';editId='';seq++;d=null;annual=[];id='';selectedQuiz='';page='home';detail='kpi';team='all';reportDate='';historyType='official';clearTimeout(statTimer);modal.close();modal.replaceChildren();app.innerHTML=brand+empty('Загружаем кабинет…')}
+function clearState(){coachingFilter='all';quizBack='learn';reportFilter='all';chosenDay='';category='all';materialId='';queryText='';linkedBrief=null;draftReport=null;mode='current';editId='';seq++;d=null;annual=[];id='';selectedQuiz='';page='home';detail='kpi';team='all';reportDate='';historyType='official';clearTimeout(statTimer);modal.close();modal.replaceChildren();app.innerHTML=brand+empty('Загружаем кабинет…')}
 const errors={AUTH:'Откройте приложение через тестового бота. Для входа нужна действующая привязка.',DENIED:'Для этого аккаунта нет доступа.',INVALID:'Проверьте дату и значения полей.',CONFLICT:'Данные изменились. Обновите экран перед сохранением.',CLOSED:'Тест или попытка уже завершены.',UNAVAILABLE:'Сервер временно недоступен. Обновите страницу.'}
 async function request(body){
   const headers={'Content-Type':'application/json'}
   if(!lab){if(!tg?.initData)throw Error('AUTH');headers['X-Sfp-Init']=tg.initData}
-  const res=await fetch(lab?'/api/'+person:endpoint,{headers,method:'POST',body:JSON.stringify({month,...body}),redirect:'error',cache:'no-store',credentials:lab?'same-origin':'omit',signal:AbortSignal.timeout(14000)})
+  const res=await fetch(lab?'/api/'+person:endpoint,{headers,method:'POST',body:JSON.stringify({month,...body}),redirect:'error',cache:'no-store',credentials:lab?'same-origin':'omit',signal:AbortSignal.timeout(body.file||['attach','download'].includes(body.action)?45000:14000)})
   const r=await res.json()
   if(!res.ok||!r.ok)throw Error(r.error||'UNAVAILABLE')
   if(!Object.hasOwn(roles,r.role))throw Error('DENIED')
@@ -147,7 +147,9 @@ async function load(body={action:'dashboard'},next=page,msg='',silent=false){
   if(msg)toast(msg)
  }catch(e){
   if(stale())return
-  const s=body.action==='preview'&&e.message==='INVALID'?'Не распознал показатели. Проверь названия и значения.':errors[e.message]||errors.UNAVAILABLE
+  const s=(body.file||body.action==='attach')&&e.message==='INVALID'?'Проверь формат и размер отчёта. Нужен PDF, JPG или PNG до 5 МБ.':
+   body.file&&e.message==='CONFLICT'?'Такой коучинг уже назначен. Проверь список заданий.':
+   body.action==='preview'&&e.message==='INVALID'?'Не распознал показатели. Проверь названия и значения.':errors[e.message]||errors.UNAVAILABLE
   if(!d||['AUTH','DENIED'].includes(e.message)){
     clearState();app.innerHTML=brand+empty(s+act('refresh','Повторить'))
   }else{toast(s);if(['CLOSED','CONFLICT'].includes(e.message))setTimeout(()=>load({action:'dashboard'},'home'),1200)}
@@ -247,21 +249,18 @@ function reports(){
 const nameOf=id=>esc(d.list.find(x=>x.id===id)?.name||id)
 const dueDate=()=>month===d.today.slice(0,7)?d.today:month+'-01'
 const activeExam=()=>d.quizzes?.find(q=>!q.closed)
-const targetList=(many=true)=>'<div class="card"><h3>Кому назначить</h3>'+d.list.filter(m=>!many||!linkedBrief||linkedBrief.audience==='all'||linkedBrief.audience===m.team).map((m,i)=>'<label class="flex"><input name="to" type="'+(many?'checkbox':'radio')+'" value="'+m.id+'" '+(many||i===0?'checked':'')+'>'+esc(m.name)+'</label>').join('')+'</div>'
+const targetList=(many=true)=>'<div class="card"><h3>Кому назначить</h3>'+d.list.filter(m=>!many||!linkedBrief||linkedBrief.audience==='all'||linkedBrief.audience===m.team).map((m,i)=>'<label class="flex"><input name="to" type="'+(many?'checkbox':'radio')+'" value="'+m.id+'" '+(many?'checked':'required')+'>'+esc(m.name)+'</label>').join('')+'</div>'
 function learn(){
  return '<h1>Обучение</h1>'+item('library','book','Библиотека','Стандарты, брифы и курсы','violet')+
   (admin()&&!activeExam()&&d.list.length?act('create','Подготовить тест'):'')+
   '<h2>Тесты</h2>'+(d.quizzes.map(q=>item('quiz:'+q.id,'learn',esc(q.title),q.closed?'Результаты · '+time(q.opened):'Идёт сейчас · до '+time(q.deadline),'violet')).join('')||empty('Нет назначенных тестов'))+
-  '<h2>Полевые обучения</h2>'+coachingOverview()+(admin()&&d.list.length?act('assign','Добавить задание','secondary'):'')+
-  (d.jobs.map(job=>'<section class="card wrap"><small>'+nameOf(job.code)+' · '+ru(job.day)+'</small><h3>'+esc(job.topic)+'</h3><p>'+esc(job.note)+'</p><small>Выполнить до '+ru(job.due)+'</small>'+fileControl(job)+'<div class="sep"></div>'+
-  (job.read?'<p class="pos">Ознакомление · '+time(job.read)+'</p>':staff()?act('read:'+job.id,'Подтверждаю ознакомление','secondary'):'<p>Ожидает ознакомления</p>')+
-  (job.uploaded?'<p class="pos">Сотрудник отметил загрузку в Smartbol · '+time(job.uploaded)+'</p>':job.read&&staff()?act('uploaded:'+job.id,'Я загрузил отчёт в Smartbol','secondary'):'<p class="sub">Загрузка не подтверждена</p>')+'</section>').join('')||empty('За этот месяц нет заданий'))+
-  '<p class="sub">Отчёт из Effie прикрепляет координатор. Сотрудник сам загружает файл в Smartbol и ставит отметку. Уведомления приходят в кабинет.</p>'
+  coachingSection()
 }
 function assignment(){
- return '<h1>Полевое обучение</h1><form id="assignment">'+help('Используй вымышленный пример без персональных данных.')+targetList(false)+
+ return '<h1>Назначить коучинг</h1><form id="assignment">'+help('Используй вымышленный пример без персональных данных.')+targetList(false)+
  field('topic','Тема','','text','required maxlength="120"')+'<label>Что нужно сделать<textarea name="note" maxlength="1500" rows="4" required></textarea></label>'+
- field('due','Срок',d.today,'date','required min="'+dueDate()+'"')+submit('Назначить в кабинете')+'</form>'
+ field('coachDate','Дата коучинга',d.today.startsWith(month)?d.today:lastDay(),'date','required min="'+firstDay()+'" max="'+(d.today.startsWith(month)?d.today:lastDay())+'"')+
+ field('due','Срок',d.today,'date','required min="'+firstDay()+'"')+reportInput(false)+submit('Назначить в кабинете')+'</form>'
 }
 const example=[
  {text:'Где посмотреть своё задание после полевого обучения?',options:['В разделе «Обучение»','В истории KPI','В прогнозе зарплаты'],correct:0},
@@ -406,7 +405,7 @@ const curPerson=()=>me()||d.list[0]
 const selectField=(key,label,choices,current)=>'<label>'+label+'<select name="'+key+'">'+Object.entries(choices).map(([value,label])=>'<option value="'+esc(value)+'" '+(value===current?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>'
 const pickEmployee=()=>selectField('employee','Сотрудник',Object.fromEntries(d.list.map(x=>[x.id,x.name])),curPerson()?.id)
 const emptyMonth=()=>empty('Нет планов за этот месяц.'+(admin()?act('init','Создать месяц'):''))
-const taskLabel=x=>x.uploaded?'Загрузка отмечена':x.read?'Нужна отметка о загрузке':'Ознакомься с заданием'
+
 const staffTitle=x=>'<p class="sub">'+esc(x.name)+' · '+esc(x.team)+'</p>'
 function leBadge(value,plan){
  if(value==null||!plan)return ''
@@ -440,7 +439,7 @@ function myTasks(){
  const x=me(),messages=d.messages||[],n=unread(),q=activeExam()
  const jobs=d.jobs.filter(j=>!j.uploaded)
  return '<h1>Мои задачи</h1>'+(x?item('calendar:'+x.id,'cal','График и выходы','Начать смену или сменить точку','mint')+pendingView(x):'')+
- (q?item('quiz:'+q.id,'learn',esc(q.title),'Тест до '+time(q.deadline)):'')+jobs.map(j=>item('learn','book',esc(j.topic),taskLabel(j)+' · до '+ru(j.due),'violet')).join('')+
+ (q?item('quiz:'+q.id,'learn',esc(q.title),'Тест до '+time(q.deadline)):'')+jobs.map(j=>item('coaching:'+j.id,'book',esc(j.topic),taskLabel(j)+' · до '+ru(j.due),'violet')).join('')+
  d.materials.filter(a=>!a.read.length).map(a=>item('openMaterial:'+a.id,'book',esc(a.title),'Ознакомиться · '+categoryNames[a.category])).join('')+
  '<h2>Уведомления'+(n?' · '+n:'')+'</h2>'+
  (n?act('seen','Отметить все прочитанными','secondary'):'')+
@@ -455,12 +454,12 @@ function passport(){
  const attended=new Set(visits.map(v=>v.date))
  const seen=d.materials.filter(a=>a.read.some(r=>r.id===x.id))
  return '<h1>Паспорт сотрудника</h1><section class="hero"><div class="title">'+esc(x.team)+' · '+esc(x.id)+'</div><div class="big">'+esc(x.name)+'</div><p>'+esc(x.settings.grade)+'</p></section>'+
- '<div class="card">'+row('Смен по графику',x.schedule.length)+row('Дней с выходом',attended.size)+row('Дней с отчётом',x.reportCount)+row('Полевые обучения',done.length+' / 2')+row('Материалов прочитано',seen.length)+'</div>'+
+ '<div class="card">'+row('Смен по графику',x.schedule.length)+row('Дней с выходом',attended.size)+row('Дней с отчётом',x.reportCount)+row('Коучинги с отметкой Smartbol',done.filter(j=>j.uploaded).length+' / 2')+row('Материалов прочитано',seen.length)+'</div>'+
  item('calendar:'+x.id,'cal','График и выходы','Смены, визиты и отметки')+
  item('profileHistory:'+x.id,'time','История изменений','Срезы, дневные отчёты, грейды','amber')+
  '<h2>Динамика грейда</h2><div class="card">'+gradeList.map(v=>row(months[+v.month.slice(5)-1]+' '+v.month.slice(0,4),esc(v.grade))).join('')+'</div>'+
  '<h2>Обучение и аттестации</h2>'+(exams.map(({q,t})=>item('quiz:'+q.id,'learn',esc(q.title),(t.absent?'Пропуск':t.score!=null?t.score+'% · '+(t.passed?'Пройден':'Нужен разбор'):t.done?'Ответы приняты':'Тест открыт')+' · '+time(q.opened),'violet')).join('')||empty('Нет назначенных тестов'))+
- done.map(j=>item('learn','book',esc(j.topic),taskLabel(j)+' · '+ru(j.day))).join('')
+ done.map(j=>item('coaching:'+j.id,'book',esc(j.topic),taskLabel(j)+' · '+ru(j.day))).join('')
 }
 function manager(){
  const plan=d.manager, list=d.list
@@ -574,25 +573,75 @@ function paste(){
  row(esc(x.name),ru(date))+'<table><tr><th>KPI</th><th>Было</th><th>В тексте</th><th>Станет</th></tr>'+keys.map(k=>'<tr><td>'+labels[k]+'</td><td>'+fmt(prior?.[k])+'</td><td>'+fmt(parsed[k])+'</td><td>'+fmt(parsed[k]??prior?.[k])+'</td></tr>').join('')+'</table></div>'+
  help(keys.every(k=>parsed[k]!=null||prior?.[k]!=null)?'Сохраняется итог за день. Повторная отправка не удвоит результат.':'До заполнения всех полей отчёт останется черновиком и не изменит KPI.')+act('acceptReport','Сохранить за день')+'</div>')
 }
+let coachingFilter='all'
+const hasReport=job=>d.files.includes(job.id)
+const lateJob=job=>!job.uploaded&&job.due<d.today
+function taskLabel(job){
+ if(job.uploaded)return 'Загрузка отмечена'
+ if(!hasReport(job))return admin()?'Добавь отчёт Effie':'Ждём отчёт Effie'
+ if(!job.read)return admin()?'Ждём ознакомления':'Ознакомься с отчётом'
+ return admin()?'Ждём отметку Smartbol':'Загрузи в Smartbol'
+}
+function coachingSection(){
+ const all=d.jobs,open=all.filter(j=>!j.uploaded),late=open.filter(lateJob)
+ const pending=coachingFilter==='late'?late:coachingFilter==='open'?open:all
+ const ordered=[...pending].sort((a,b)=>Number(!!a.uploaded)-Number(!!b.uploaded)||a.due.localeCompare(b.due))
+ const caption=coachingFilter==='late'?'Просрочек нет.':coachingFilter==='open'?'Нет незавершённых заданий.':'За этот месяц нет заданий.'
+ return '<h2>Полевые коучинги</h2>'+coachingOverview()+
+  (admin()&&d.list.length&&firstDay()<=d.today?act('assign','Назначить коучинг','secondary'):'')+
+  (all.length?tabs('coachingFilter',coachingFilter,{all:'Все · '+all.length,open:'В работе · '+open.length,late:'Просрочено · '+late.length}):'')+
+  (ordered.map(coachingCard).join('')||empty(caption))+
+  '<p class="sub">Координатор прикрепляет отчёт из Effie. Сотрудник загружает его в Smartbol вручную и ставит отметку в кабинете.</p>'
+}
+function coachingCard(job){
+ const attached=hasReport(job),late=lateJob(job)
+ const state=job.uploaded?'good':late?'warn':''
+ const header='<section id="job-'+esc(job.id)+'" class="card wrap"><small>'+nameOf(job.code)+' · '+ru(job.day)+'</small><h3>'+esc(job.topic)+'</h3><p>'+esc(job.note)+'</p>'+
+  '<div class="row"><span class="pill '+state+'">'+taskLabel(job)+'</span><small class="'+(late?'danger':'')+'">'+(late?'Срок прошёл · ':'До ')+ru(job.due)+'</small></div>'
+ const receipt=job.read?'<p class="pos">Ознакомление · '+time(job.read)+'</p>':staff()&&attached?act('read:'+job.id,'Я ознакомился с отчётом','secondary'):''
+ const marked=job.uploaded?'<p class="pos">Сотрудник отметил загрузку в Smartbol · '+time(job.uploaded)+'</p>':
+  job.read&&attached&&staff()?act('uploaded:'+job.id,'Я загрузил отчёт в Smartbol'):''
+ return header+fileControl(job)+receipt+marked+'</section>'
+}
+function reportInput(required){
+ return '<label>Отчёт Effie<input type="file" '+(required?'required ':'')+'accept="application/pdf,image/jpeg,image/png" name="document"></label><p class="sub">Учебный PDF, JPG или PNG до 5 МБ. '+(required?'':'Можно добавить позже.')+'</p>'
+}
 function fileControl(job){
- const attached=d.files.includes(job.id)
- if(attached)return act('download:'+job.id,'Скачать отчёт','secondary')
- if(!admin()||job.read)return ''
- return '<form class="file" data-job="'+job.id+'"><label>Отчёт из Effie · до 5 МБ · только учебный файл<input type="file" required accept="application/pdf,image/jpeg,image/png" name="document"></label>'+submit('Прикрепить PDF или фото')+'</form>'
+ if(hasReport(job))return act('download:'+job.id,'Скачать отчёт Effie','secondary')
+ if(!admin()||job.read||job.uploaded)return ''
+ return '<form class="file" data-job="'+job.id+'">'+reportInput(true)+submit('Прикрепить отчёт')+'</form>'
 }
 function coachingOverview(){
  const list=staff()?[me()].filter(Boolean):d.list
- return '<details class="card"><summary>Обучения за месяц · цель 2</summary>'+list.map(x=>{
- const tasks=d.jobs.filter(t=>t.code===x.id)
- return '<div class="metric">'+row(esc(x.name),tasks.length+' / 2')+rail(tasks.length*50)+'<p class="sub">Отметили загрузку в Smartbol · '+tasks.filter(t=>t.uploaded).length+'</p></div>'
+ return '<details class="card" id="coachingStats"><summary>Итоги за месяц · цель 2</summary>'+list.map(x=>{
+  const tasks=d.jobs.filter(t=>t.code===x.id),done=tasks.filter(t=>t.uploaded).length
+  return '<div class="metric">'+row(esc(x.name),done+' / 2')+rail(done*50)+'<p class="sub">Назначено · '+tasks.length+'<br>Ознакомились · '+tasks.filter(t=>t.read).length+'<br>Отметки Smartbol · '+done+'</p></div>'
  }).join('')+'</details>'
 }
-function uploadFile(file,job){
+function uploadFile(file,body){
+ if(!admin()||busy)return
  if(!file||!['image/jpeg','image/png','application/pdf'].includes(file.type)||file.size>5242880||file.size<10)return toast('Выбери PDF, PNG или JPG до 5 МБ')
- const reader=new FileReader(),n=seq
- reader.onerror=()=>toast('Не удалось прочитать файл')
- reader.onload=()=>{if(seq===n&&admin())load({action:'attach',job,mime:file.type,base64:reader.result.split(',')[1]},'learn','Отчёт прикреплён',true)}
- reader.readAsDataURL(file)
+ const reader=new FileReader()
+ busy=true
+ reader.onerror=reader.onabort=()=>{busy=false;toast('Не удалось прочитать файл')}
+ reader.onload=()=>{
+  busy=false
+  const data={mime:file.type,base64:reader.result.split(',')[1]}
+  if(body.action==='assign')return load({...body,file:data},'learn','Коучинг назначен с отчётом')
+  return load({...body,...data},'learn','Отчёт прикреплён',true)
+ }
+ try{reader.readAsDataURL(file)}catch{reader.onerror()}
+}
+function confirmCoaching(step,id){
+ const job=d.jobs.find(t=>t.id===id)
+ if(!staff()||!job||job.uploaded||!hasReport(job))return
+ if(step==='read'&&!job.read)return load({action:'confirm',step,job:id},'learn','Ознакомление сохранено',true)
+ if(!job.read)return
+ if(step==='uploaded')return pop('<h2>Отчёт уже в Smartbol?</h2><p>'+esc(job.topic)+'</p>'+help('Сначала загрузи файл в Smartbol. Эта кнопка только сохранит твою отметку для координатора.')+act('markUpload:'+id,'Да, я загрузил файл'))
+ if(step==='markUpload'&&modal.open){
+  modal.close()
+  return load({action:'confirm',step:'uploaded',job:id},'learn','Отметка сохранена',true)
+ }
 }
 async function downloadFile(job){
  if(busy)return
@@ -624,6 +673,7 @@ function actions(k,v,i){
  if(k==='download')return downloadFile(v)
  if(k==='seen'&&staff())return load({action:k,through:d.messages[0].id},'tasks','Отмечено')
  if(k==='notice'&&staff()){
+   coachingFilter='all'
    const msg=d.messages.find(t=>t.id===Number(v))
    if(!msg)return
    const next=msg.destination==='results'?'card':msg.destination
@@ -678,7 +728,7 @@ function submitExtra(f,fd,g,num){
  }
  if(f.id==='find'){queryText=g('query').trim();return render()}
  if(!admin())return
- if(f.matches('.file'))return uploadFile(g('document'),f.dataset.job)
+ if(f.matches('.file'))return uploadFile(g('document'),{action:'attach',job:f.dataset.job})
  if(f.id==='paste'){
   id=g('employee');draftReport={id,text:g('text'),date:g('importDate'),revision:d.revision}
   return load({action:'preview',text:draftReport.text},'paste','Сверь итог перед сохранением',true)
@@ -718,7 +768,7 @@ function refreshDelay(resume=false){
  if(!d||document.hidden)return 0
  if(!viewer()&&(page==='material'||page==='quiz'&&activeExam()))return 7000
  if(['home','card','team','diff','profile','attendance','calendar'].includes(page))return 30000
- if(staff()&&['learn','tasks'].includes(page))return 30000
+ if(page==='learn'&&!viewer()||staff()&&page==='tasks')return 30000
  return resume&&['learn','quiz'].includes(page)?30000:0
 }
 function scheduleRefresh(resume=false){
@@ -729,6 +779,7 @@ function scheduleRefresh(resume=false){
 async function refreshDashboard(resume){
  if(!refreshDelay(resume))return
  if(busy||modal.open||['viewday','employee'].includes(document.activeElement?.name))return scheduleRefresh()
+ if(page==='learn'&&($('#coachingStats')?.open||admin()&&[...document.querySelectorAll('form.file input')].some(input=>input.files?.length||input===document.activeElement)))return scheduleRefresh()
  const screen=page
  try{await load({action:'dashboard'},screen,'',true)}
  finally{if(page===screen)scheduleRefresh()}
@@ -777,7 +828,11 @@ document.addEventListener('click',e=>{
   return pop('<h2>Завершить для всех?</h2><p>Ещё не сдали — '+left+'. Сохраним выбранные ответы. Если ответов нет, отметим пропуск.</p>'+act('end:'+v,'Завершить для всех'))
  }
  if(['end','finish'].includes(k)){modal.close();return load({action:k,quiz:v},'quiz','Готово')}
- if(['read','uploaded'].includes(k))return load({action:'confirm',step:k,job:v},'learn','Отметка сохранена',true)
+ if(['read','uploaded','markUpload'].includes(k)&&staff())return confirmCoaching(k,v)
+ if(k==='coachingFilter'&&page==='learn'&&['all','open','late'].includes(v)){coachingFilter=v;return render()}
+ if(k==='coaching'&&!viewer()&&d.jobs.some(t=>t.id===v)){
+  coachingFilter='all';go('learn');$('#job-'+v)?.scrollIntoView({block:'center'});return
+ }
  return actions(k,v,i)
 })
 document.addEventListener('change',e=>{
@@ -802,7 +857,16 @@ document.addEventListener('submit',e=>{
  const body=reportType==='settings'?{action:'settings'}:{action:'reports',source:reportType,date:reportDate}
  return load({...body,revision:d.revision,rows},'team','Сохранено · '+rows.length)
  }
- if(f.id==='assignment')return load({action:'assign',date:dueDate(),due:g('due'),topic:g('topic').trim(),note:g('note').trim(),rows:[{id:g('to')}]},'learn','Задание добавлено')
+ if(f.id==='assignment'&&admin()){
+  if(!g('to'))return toast('Выбери сотрудника')
+  if(g('due')<g('coachDate'))return toast('Срок не может быть раньше коучинга')
+  const body={action:'assign',date:g('coachDate'),due:g('due'),topic:g('topic').trim(),note:g('note').trim(),rows:[{id:g('to')}]}
+  if(!body.topic||!body.note)return toast('Укажи тему и задание')
+  coachingFilter='all'
+  const file=g('document')
+  if(file?.name||file?.size)return uploadFile(file,body)
+  return load(body,'learn','Задание добавлено. Прикрепи отчёт в карточке')
+ }
  if(f.id==='exam'){
  const recipients=fd.getAll('to')
  if(!recipients.length)return toast('Выбери участников')

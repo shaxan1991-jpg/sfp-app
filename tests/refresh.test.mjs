@@ -42,7 +42,7 @@ async function client(role='HOSTESS'){
  const raw=snapshot(role),timers=new Map(),listeners={},calls=[]
  const app={setAttribute(){},removeAttribute(){},classList:{add(){},remove(){}}}
  const modal={showModal(){this.open=true},close(){this.open=false},replaceChildren(){}}
- const document={hidden:false,querySelector:s=>({'#app':app,'#modal':modal,'#toast':{}}[s]),
+ const document={hidden:false,querySelectorAll:()=>[],querySelector:s=>({'#app':app,'#modal':modal,'#toast':{}}[s]),
   addEventListener:(name,fn)=>{listeners[name]=fn}}
  const context=createContext({
   document,AbortSignal,scrollY:17,window:{Telegram:{WebApp:{ready(){},expand(){},initData:'fixture'}},scrollTo(){}},
@@ -51,7 +51,7 @@ async function client(role='HOSTESS'){
    const body=JSON.parse(req.body)
    calls.push(body)
    if(context.offline)throw Error('UNAVAILABLE')
-   return {ok:true,json:async()=>project(raw,body)}
+   return {ok:true,json:async()=>structuredClone(project(raw,body))}
   }
  })
  const run=code=>runInContext(code,context)
@@ -339,4 +339,107 @@ test('a background poll cannot discard an answer or navigate back after the read
  release({ok:true,json:async()=>project(raw,cmd)})
  await pending
  assert.equal(run('page'),'learn')
+})
+
+const coachJob=()=>({id:'00000000-0000-4000-8000-000000000003',code:'T01',day:month+'-12',due:month+'-14',topic:'Practice',note:'Review'})
+test('employee waits for the report, acknowledges it, and confirms a manual Smartbol upload separately',async()=>{
+ const {raw,app,calls,click,tick,modal}=await client()
+ const j=coachJob()
+ raw.jobs=[j]
+ click('learn')
+ await tick(30000)
+ assert.match(app.innerHTML,/Ждём отчёт Effie/)
+ assert.doesNotMatch(app.innerHTML,/Я ознакомился|Я загрузил|Прикрепить отчёт/)
+ const before=calls.length
+ click('read:'+j.id)
+ click('uploaded:'+j.id)
+ assert.equal(calls.length,before)
+ raw.files=[j.id]
+ await tick(30000)
+ assert.match(app.innerHTML,/Скачать отчёт Effie/)
+ assert.match(app.innerHTML,/Я ознакомился с отчётом/)
+ assert.doesNotMatch(app.innerHTML,/Я загрузил/)
+ j.read=raw.now
+ await click('read:'+j.id)
+ assert.deepEqual(calls.at(-1),{month,action:'confirm',job:j.id,step:'read'})
+ assert.match(app.innerHTML,/Я загрузил отчёт в Smartbol/)
+ click('uploaded:'+j.id)
+ assert.match(modal.innerHTML,/только сохранит твою отметку/)
+ click('cancel')
+ assert.equal(calls.at(-1).step,'read')
+ click('uploaded:'+j.id)
+ j.uploaded=raw.now
+ await click('markUpload:'+j.id)
+ assert.deepEqual(calls.at(-1),{month,action:'confirm',job:j.id,step:'uploaded'})
+ assert.match(app.innerHTML,/Сотрудник отметил загрузку/)
+ assert.doesNotMatch(app.innerHTML,/Я загрузил|Срок прошёл/)
+ assert.match(app.innerHTML,/1 \/ 2/)
+})
+
+test('coordinator filters overdue assignments and a selected file survives background refresh',async()=>{
+ const {raw,app,calls,click,tick,context}=await client('ADMIN')
+ const job=coachJob()
+ raw.jobs=[job,{...job,id:'00000000-0000-4000-8000-000000000004',code:'T02',due:raw.today,topic:'Today'}]
+ click('learn')
+ await tick(30000)
+ assert.match(app.innerHTML,/Просрочено · 1/)
+ assert.match(app.innerHTML,/В работе · 2/)
+ assert.match(app.innerHTML,/0 \/ 2/)
+ click('coachingFilter:late')
+ assert.match(app.innerHTML,/Practice/)
+ assert.doesNotMatch(app.innerHTML,/Today/)
+ const count=calls.length
+ context.document.querySelectorAll=()=>[{files:[{}]}]
+ await tick(30000)
+ assert.equal(calls.length,count)
+ context.document.querySelectorAll=()=>[]
+ job.read=job.uploaded=raw.now
+ raw.files=[job.id]
+ await tick(30000)
+ assert.match(app.innerHTML,/Просрочек нет/)
+ assert.match(app.innerHTML,/В работе · 1/)
+ assert.match(app.innerHTML,/1 \/ 2/)
+})
+
+test('coordinator uploads an individual file and assignment together, with no preselected recipient',async()=>{
+ const {click,app,context,listeners,calls}=await client('ADMIN')
+ click('learn')
+ click('assign')
+ assert.match(app.innerHTML,/Дата коучинга/)
+ assert.doesNotMatch(app.innerHTML,/type="radio"[^>]*checked/)
+ const file={type:'application/pdf',size:120,name:'test.pdf'}
+ const base64=Buffer.from('%PDF-1.7\n'+'x'.repeat(111)).toString('base64')
+ context.FileReader=class {readAsDataURL(){this.result='data:application/pdf;base64,'+base64;this.onload()}}
+ const fields={document:file,to:'T02',coachDate:month+'-12',due:month+'-15',topic:'Topic',note:'Read'}
+ context.FormData=class {get(k){return fields[k]}}
+ const submit=()=>listeners.submit({preventDefault(){},target:{id:'assignment'}})
+ file.size=5242881
+ await submit()
+ assert.equal(calls.length,1)
+ file.size=120
+ await submit()
+ assert.deepEqual(calls.at(-1),{month,action:'assign',date:fields.coachDate,due:fields.due,topic:fields.topic,note:fields.note,rows:[{id:'T02'}],file:{mime:file.type,base64}})
+})
+
+test('recipient downloads the selected job through the private API and releases the object URL',async()=>{
+ const {raw,tick,click,context}=await client()
+ const j=coachJob()
+ raw.jobs=[j]
+ raw.files=[j.id]
+ await tick(30000)
+ const bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')
+ let received,clicked,revoked
+ context.fetch=async(url,request)=>{
+  assert.deepEqual(JSON.parse(request.body),{month,action:'download',job:j.id})
+  return {ok:true,json:async()=>({ok:true,role:'HOSTESS',mime:'image/png',base64:bytes.toString('base64')})}
+ }
+ context.document.body={append(){}}
+ context.document.createElement=()=>({click(){clicked=this.download},remove(){}})
+ Object.assign(context,{Blob,atob,URL:{createObjectURL(blob){received=blob;return 'blob:demo'},revokeObjectURL(url){revoked=url}}})
+ await click('download:'+j.id)
+ assert.equal(clicked,'Coaching-'+j.id.slice(0,8)+'.png')
+ assert.equal(received.type,'image/png')
+ assert.deepEqual(Buffer.from(await received.arrayBuffer()),bytes)
+ await tick(60000)
+ assert.equal(revoked,'blob:demo')
 })

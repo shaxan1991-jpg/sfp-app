@@ -107,3 +107,40 @@ test('optional relay is disabled by default and uses only explicitly queued reci
  assert.equal(batch[0].chat_id,'987')
  assert.match(batch[0].text,/график/)
 })
+
+const assignment={action:'assign',month:'2026-12',date:'2026-12-16',due:'2026-12-17',rows:[{id:'T01'}],topic:'Practice',note:'Review'}
+const samplePng={mime:'image/png',base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='}
+test('coaching accepts a single file for one employee and validates file type and size',()=>{
+ const jpeg={mime:'image/jpeg',base64:Buffer.from('\xff\xd8\xff'+'X'.repeat(12),'latin1').toString('base64')}
+ const pdf=n=>({mime:'application/pdf',base64:Buffer.from('%PDF-'+'X'.repeat(n-5)).toString('base64')})
+ for(const file of [samplePng,jpeg,pdf(5242880)]){
+  assert.equal(validate({...assignment,file}).file.mime,file.mime)
+ }
+ for(const file of [null,{},pdf(5242881),{...samplePng,mime:'image/jpeg'},{...samplePng,mime:'text/html'},{...samplePng,base64:'not valid'},{...samplePng,id:'T02'}]){
+  assert.throws(()=>validate({...assignment,file}),/INVALID/)
+ }
+ assert.throws(()=>validate({...assignment,file:samplePng,rows:[{id:'T01'},{id:'T02'}]}),/INVALID/)
+ assert.equal(validate(assignment).file,undefined)
+})
+
+test('a normal size PDF passes the file request limit but not the text request limit',async()=>{
+ const file={mime:'application/pdf',base64:Buffer.from('%PDF-1.7\n'+'x'.repeat(120000)).toString('base64')}
+ const send=body=>handle(new Request('https://example.org/',{method:'POST',headers:{'Content-Type':'application/json','X-Sfp-Lab':'a'.repeat(64)},body:JSON.stringify(body)}),
+  ()=>undefined,async(_,c)=>{
+   assert.equal(c.file.base64,file.base64)
+   return {kind:'ADMIN',roster:[],now:'2026-12-16T10:00:00Z',today:'2026-12-16'}
+  })
+ assert.equal((await send({...assignment,file})).status,200)
+ assert.equal((await send({...assignment,note:'x'.repeat(90000)})).status,400)
+ assert.equal((await send({...assignment,file,rows:[{id:'T01'},{id:'T02'}]})).status,400)
+})
+
+test('coaching metadata is scoped to the current profile and never exposed to an observer',()=>{
+ const jobs=[{id:'A',code:'T01'},{id:'B',code:'T02'}]
+ const raw={kind:'HOSTESS',own:'T01',roster:[],jobs,files:['A','B'],now:'2026-12-16T10:00:00Z',today:'2026-12-16'}
+ const own=project(raw,cmd)
+ assert.deepEqual(own.files,['A'])
+ assert.deepEqual(own.jobs,[jobs[0]])
+ const viewer=project({...raw,kind:'OBSERVER'},cmd)
+ assert.ok(!('jobs' in viewer)&&!('files' in viewer))
+})
