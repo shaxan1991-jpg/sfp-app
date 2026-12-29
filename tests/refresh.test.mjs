@@ -639,3 +639,27 @@ test('only the coordinator can manage staff and revocation requires confirmation
   assert.doesNotMatch(restricted.app.innerHTML,/Добавить сотрудника|В архив|Состав команды/)
  }
 })
+
+test('salary shows the official net separately from the current month projection',async()=>{
+ const {app,raw,click,run}=await client()
+ raw.roster[0].settings.gt=65
+ await run('load()')
+ assert.match(app.innerHTML,/По срезу 81 сум/)
+ click('card:pay')
+ assert.match(app.innerHTML,/По срезу после удержаний/)
+ assert.match(app.innerHTML,/81 сум/)
+ assert.match(app.innerHTML,/Прогноз на конец месяца/)
+ assert.match(app.innerHTML,/252 сум/)
+ raw.today='2026-05-01'
+ await run('load()')
+ assert.match(app.innerHTML,/Ждём итоговый отчёт/)
+ assert.match(app.innerHTML,/81 сум/)
+ assert.doesNotMatch(app.innerHTML,/252 сум|Прогноз на конец месяца/)
+ raw.roster[0].reports.push(row(30,60,'official'))
+ raw.roster[0].settings.yap=null
+ raw.period={closed:true}
+ await run('load()')
+ assert.match(app.innerHTML,/Предварительно по срезу/)
+ assert.match(app.innerHTML,/только известные удержания/)
+ assert.doesNotMatch(app.innerHTML,/Итог по срезу после удержаний/)
+})

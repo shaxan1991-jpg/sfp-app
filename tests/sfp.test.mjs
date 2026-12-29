@@ -103,3 +103,22 @@ test('Telegram client does not default to lab mode',()=>{
  assert.doesNotMatch(html,/script\.google\.com|LAB_ADMIN|x-sfp-lab/i)
  new Function(html.split('<script>').at(-1).split('</script>')[0])
 })
+
+test('daily reports cannot change the official net and the personal archive matches the card',()=>{
+ const raw=dataset()
+ const p=raw.roster[0]
+ p.settings={...p.settings,gt:79,tg:29,yap:3}
+ p.reports=[{...sample(52,12,'official'),h:19.5}]
+ const a=project(raw,cmd).list[0]
+ const cut={id:p.id,month:cmd.month,closed:false,settings:p.settings,rates:p.rates,cut:p.reports[0]}
+ const personal=project({...raw,archiveRows:[cut]},{...cmd,action:'myYear'}).rows[11]
+ assert.equal(a.pay.atCut.net,personal.net)
+ assert.equal(a.pay.atCut.pct,20)
+ assert.equal(a.pay.atCut.yapFine,20)
+ assert.equal(a.pay.atCut.coordinatorFine,undefined)
+ assert.notEqual(a.pay.atCut.net,a.risk.net)
+ p.reports.push(sample(99,18))
+ assert.deepEqual(project(raw,cmd).list[0].pay,a.pay)
+ assert.equal(project({...raw,kind:'OBSERVER'},cmd).list[0].pay,undefined)
+ assert.equal(project({...raw,kind:'ADMIN'},cmd).list[0].pay.atCut.coordinatorFine,15)
+})

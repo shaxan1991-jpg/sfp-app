@@ -9,8 +9,9 @@ const str=v=>typeof v==='string'&&v.trim().length>0
 const roles=new Set(['ADMIN','HOSTESS','OBSERVER'])
 const month=v=>typeof v==='string'&&/^20\d\d-(0[1-9]|1[0-2])$/.test(v)
 const validDate=v=>typeof v==='string'&&/^20\d\d-\d\d-\d\d$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v
-const amount=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0
 const safeInt=v=>Number.isSafeInteger(v)&&v>=0
+const count=v=>safeInt(v)&&v<=100000
+const decimal=(v,cap)=>Number.isFinite(v)&&v>=0&&v<=cap&&Math.round(v*100)/100===v
 const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v
 const same=(a,b)=>JSON.stringify(canonical(a))===JSON.stringify(canonical(b))
 export function preflight(data){
@@ -47,10 +48,12 @@ export function preflight(data){
    if(periods.has(key))warn('DUPLICATE_MONTH')
    periods.set(key,r)
    check(str(r.grade)&&str(r.ratesVersion)&&typeof r.closed==='boolean','MISSING_GRADE_OR_STATE')
-   check(['ecc','meet','ea','hours'].every(k=>amount(r.plan?.[k])&&r.plan[k]>0),'INVALID_PLAN')
-   check(['gt','tg','calls','yap'].every(k=>r[k]===null||amount(r[k])&&(k==='yap'?safeInt(r[k]):r[k]<=100)),'MISSING_THRESHOLDS')
+   check(['ecc','meet','ea'].every(k=>count(r.plan?.[k])&&r.plan[k]>0)
+     &&decimal(r.plan?.hours,744)&&r.plan.hours>0,'INVALID_PLAN')
+   check(['gt','tg','calls'].every(k=>r[k]===null||decimal(r[k],100))
+     &&(r.yap===null||(safeInt(r.yap)&&r.yap<=1000)),'MISSING_THRESHOLDS')
    if(r.cut===null)check(r.net===null&&!r.closed,'MISSING_CUT')
-   else check(validDate(r.cut)&&r.cut.startsWith(r.month+'-')&&r.cut<=x.through&&amount(r.net),'CUTOFF_OR_PAY')
+   else check(validDate(r.cut)&&r.cut.startsWith(r.month+'-')&&r.cut<=x.through&&safeInt(r.net),'CUTOFF_OR_PAY')
   }
   for(const m of members.values())if(m.role==='HOSTESS'&&m.active)check(periods.has(m.employeeKey+'/'+String(x.through).slice(0,7)),'NO_ACTIVE_PLAN')
   for(const r of Array.isArray(x.reports)?x.reports:[]){
@@ -61,7 +64,7 @@ export function preflight(data){
    const key=r.employeeKey+'/'+r.day+'/'+r.source
    if(daily.has(key))warn('DUPLICATE_REPORT')
    daily.set(key,r)
-   check(['ecc','meet','ea'].every(k=>safeInt(r[k]))&&amount(r.hours)&&r.hours<=24*(r.source==='daily'?1:+r.day.slice(8)),'BAD_METRICS')
+   check(['ecc','meet','ea'].every(k=>count(r[k]))&&decimal(r.hours,24*(r.source==='daily'?1:+r.day.slice(8))),'BAD_METRICS')
    if(r.source==='official')check(p?.cut&&p.cut>=r.day,'LATEST_CUT')
   }
   for(const r of periods.values()){
@@ -89,4 +92,3 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   if(summary.decision==='STOP')process.exitCode=2
  }catch{console.error('STOP: invalid or missing input');process.exitCode=2}
 }
-

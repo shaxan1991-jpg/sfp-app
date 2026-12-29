@@ -50,3 +50,26 @@ test('even matching exports must reject shared or malformed identities',()=>{
   assert.equal(preflight({source:bad,target:bad,checks}).decision,'STOP')
  }
 })
+
+test('matching exports cannot hide invalid plans, deductions or reports',()=>{
+ for(const mutate of [
+  x=>x.periods[0].plan.ea=0.5,
+  x=>x.periods[0].plan.meet=100001,
+  x=>x.periods[0].plan.hours=744.01,
+  x=>x.periods[0].plan.hours=20.001,
+  x=>x.periods[0].yap=1001,
+  x=>x.periods[0].gt=79.999,
+  x=>x.periods[0].net=99.99,
+  x=>x.reports[0].ecc=100001,
+  x=>x.reports[0].hours=7.001,
+  x=>x.through='2026-12-30'
+ ]){
+  const bad=structuredClone(source)
+  mutate(bad)
+  assert.equal(preflight({source:bad,target:structuredClone(bad),checks}).decision,'STOP')
+ }
+ const good=structuredClone(source)
+ Object.assign(good.periods[0],{tg:30.01,gt:80,yap:0,net:0})
+ Object.assign(good.reports[0],{ecc:100000,hours:7.25})
+ assert.equal(preflight({source:good,target:structuredClone(good),checks}).decision,'REVIEW')
+})

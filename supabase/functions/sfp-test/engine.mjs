@@ -106,7 +106,12 @@ function card(person,role,month,today) {
     delta:before.length?diff(cut,sum(before)):null,reportCount:daily.length,
     lastTelegram:daily.filter(r=>['telegram','text'].includes(r.origin)).map(r=>r.time).sort().at(-1)??null}
   if(role!=='OBSERVER'){
-    if(cut)out.pay={now:salary(official,p,person.rates),forecast:salary(forecast,p,person.rates)}
+    if(cut){
+      const now=salary(official,p,person.rates)
+      out.pay={now,forecast:salary(forecast,p,person.rates),
+        atCut:risks(p,now.total,role==='ADMIN',person.rates),
+        incomplete:['gt','tg','calls','yap'].some(k=>p[k]==null)}
+    }
     out.history=person.history.map(h=>({...h,delta:h.before&&h.kind!=='settings'?diff(h.after,h.before):null}))
     if(role==='ADMIN')out.reports=rows
   }

@@ -177,7 +177,7 @@ function home(){
  return '<h1>'+(staff()?esc(x?.name||'Мои результаты'):'Обзор команды')+'</h1>'+
  (list.length?'<section class="hero"><div class="row"><div><div class="title">Выполнение плана ECC</div><div class="big">'+fmt(v)+' <small>из '+fmt(plan)+'</small></div><div class="sub">'+(v>=plan?'Сверх плана '+fmt(v-plan):'Осталось '+fmt(plan-v))+'</div></div><div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="#ffffff26" stroke-width="8"/><circle cx="50" cy="50" r="44" fill="none" stroke="#6af0d6" stroke-width="8" pathLength="100" stroke-linecap="round" stroke-dasharray="'+Math.min(pr,100)+' 100"/></svg><strong>'+pr+'%</strong></div></div><div class="trio">'+keys.slice(1).map(k=>'<div><div class="sub">'+labels[k]+'</div><strong>'+fmt(sum(list.map(x=>x.current),k))+'</strong></div>').join('')+'</div></section>':emptyMonth())+
  (active?item('quiz:'+active.id,'learn',esc(active.title),'Идёт тестирование · до '+time(active.deadline),'violet'):
-   !list.length?'':staff()?item('card:pay','cash',x.pay?(locked()?'Итог ':'Прогноз ')+cash(x.risk.net):'Ожидается официальный отчёт',x.cut?'По официальным данным за '+ru(x.cut):'Нужен официальный срез','mint'):
+   !list.length?'':staff()?item('card:pay','cash',payTitle(x),payHint(x),'mint'):
    missing.length?item('diff','info','Без официального среза · '+missing.length,'Проверить сверку отчётов','amber'):item('diff','list','Срезы есть у всех','Открыть сверку','mint'))+
  '<h2>Разделы</h2><div class="tiles">'+block+'</div>'
 }
@@ -237,10 +237,33 @@ function indicators(x){
  return '<div class="row" style="margin:8px 0"><span>'+l+' <small>'+(k==='yap'?'≤ 2':'≥ '+t+'%')+'</small></span><span class="pill '+(n==null?'':f?'warn':'good')+'">'+(n==null?'Нет данных':fmt(n)+(k==='yap'?'':'%'))+'</span></div>'
  }).join('')+'</div>'
 }
+function payTitle(x){
+ if(!x.pay)return 'Ожидается официальный отчёт'
+ if(!x.pay.atCut)return 'Расчёт зарплаты'
+ return (locked()&&!x.pay.incomplete?'Итог ':'По срезу ')+cash(x.pay.atCut.net)
+}
+function payHint(x){
+ if(!x.cut)return 'Нужен официальный срез'
+ if(x.pay?.incomplete)return 'Не все пороги или YAP внесены'
+ if(month<d.today.slice(0,7)&&!locked())return x.cut===lastDay()?'Ждём подтверждения':'Ждём итоговый отчёт'
+ return 'По официальным данным за '+ru(x.cut)
+}
 function pay(x){
- const r=x.risk
- return (x.pay?'<div class="hero"><div class="title">'+(locked()?'Итог по срезу после удержаний':'Прогноз с учётом рисков')+'</div><div class="big">'+cash(r.net)+'</div><div class="sub">По официальному срезу на '+ru(x.cut)+'</div></div><div class="card">'+
- row('Начислено по срезу',cash(x.pay.now.total))+(locked()?'':row('Прогноз до удержаний',cash(x.pay.forecast.total)))+row(locked()?'Бонус':'Бонус в прогнозе',cash(x.pay.forecast.bonus))+'<div class="sep"></div>'+row('Пороги ('+r.pct+'%)',cash(r.totalFine-r.yapFine))+row('YAP',cash(r.yapFine))+(admin()?row('Риск координатора',cash(r.coordinatorFine)):'')+'</div>':empty('Зарплата появится после первого официального среза.'))+indicators(x)+help('Расчёт по официальным KPI. Данные из Telegram на зарплату не влияют. Пустые показатели не считаются нарушением.')
+ if(!x.pay)return empty('Зарплата появится после первого официального среза.')+indicators(x)
+ const r=x.pay.atCut
+ if(!r)return empty('Обнови кабинет, чтобы увидеть расчёт по срезу.')+indicators(x)
+ const pending=x.pay.incomplete
+ const final=locked()&&!pending
+ const showProjection=!locked()&&month===d.today.slice(0,7)&&x.cut!==lastDay()
+ const title=final?'Итог по срезу после удержаний':pending?'Предварительно по срезу':'По срезу после удержаний'
+ return '<div class="hero"><div class="title">'+title+'</div><div class="big">'+cash(r.net)+'</div><div class="sub">По '+ru(x.cut)+' включительно</div></div>'+
+  (pending?help('Заполнены не все пороги или YAP. Сумма учитывает только известные удержания.'):'')+
+  '<div class="card">'+row('Начислено по срезу',cash(x.pay.now.total))+row('В том числе бонус',cash(x.pay.now.bonus))+
+  '<div class="sep"></div>'+row('Пороги ('+r.pct+'%)',cash(r.totalFine-r.yapFine))+row('YAP',cash(r.yapFine))+
+  (admin()?row('Риск координатора',cash(r.coordinatorFine)):'')+'</div>'+
+  (showProjection?'<h2>Прогноз на конец месяца</h2><div class="card">'+row('Прогноз до удержаний',cash(x.pay.forecast.total))+
+   row('После удержаний',cash(x.risk.net))+'<p class="sub">Если темп по официальному отчёту сохранится.</p></div>':'')+
+  indicators(x)+help('Зарплата рассчитывается по официальному отчёту. Сообщения из группы на неё не влияют.')
 }
 let mode='current'
 function card(){
@@ -293,7 +316,7 @@ function myYear(){
  '<p class="sub">Закрыто месяцев — '+rows.filter(x=>x.closed).length+' из 12. Нажми на месяц, чтобы увидеть показатели.</p>'+
  rows.map((x,i)=>{
   if(x.empty)return '<div class="row sub blankMonth"><span>'+months[i]+'</span><span>Нет данных</span></div>'
-  const payLabel=x.closed?'После удержаний':'По срезу после удержаний'
+  const payLabel=x.incomplete?'Предварительно по срезу':x.closed?'После удержаний':'По срезу после удержаний'
   return '<details class="card period"><summary><span class="row"><b>'+months[i]+'</b>'+monthBadge(x.month,x.closed,x.cut,today)+'</span>'+
    (x.actual?'<span class="row mini"><span>ECC '+fmt(x.actual.ecc)+' / '+fmt(x.plan.ecc)+'</span><b>'+cash(x.net)+'</b></span>':'')+'</summary>'+
    '<p class="sub">'+esc(x.grade)+(x.cut?' · По '+ru(x.cut)+' включительно':' · Среза пока нет')+'</p>'+
