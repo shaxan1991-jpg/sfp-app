@@ -597,3 +597,45 @@ test('only confirmed admin actions change period and locked forms stay unavailab
  assert.deepEqual(calls.at(-1),{action:'reopenMonth',month,revision:12})
  assert.match(app.innerHTML,/id="rows"/)
 })
+
+test('only the coordinator can manage staff and revocation requires confirmation',async()=>{
+ const {app,raw,run,click,modal,calls,context,listeners}=await client('ADMIN')
+ raw.revision=20
+ raw.directory=[{id:'T01',name:'Свой',team:'IQOS',connected:true},{id:'T02',name:'Другой',team:'B&B',connected:true}]
+ await run('load()')
+ click('team');click('staffPage')
+ assert.match(app.innerHTML,/Добавить сотрудника/)
+ assert.doesNotMatch(app.innerHTML,/askRetire:T01/)
+ click('askRetire:T02')
+ assert.match(modal.innerHTML,/Отозвать доступ/)
+ click('cancel')
+ assert.ok(!calls.some(v=>v.action==='archiveStaff'))
+ click('askRetire:T02')
+ raw.directory[1].retiredOn=month+'-15'
+ raw.roster[1].retiredOn=month+'-15'
+ raw.revision++
+ await click('archiveStaff:T02:20')
+ assert.deepEqual(calls.at(-1),{action:'archiveStaff',month,id:'T02',revision:20})
+ assert.match(app.innerHTML,/askRestore:T02/)
+ click('newStaff')
+ const data={team:'B&B',grade:'Мастер',name:'Третий',ecc:'302',meet:'60',ea:'18',h:'120,5'}
+ context.FormData=class{get(k){return data[k]}}
+ raw.directory.push({id:'T05',name:'Третий Демо',team:'B&B'})
+ raw.staffChanged='T05';raw.revision++
+ await listeners.submit({target:{id:'addStaff'},preventDefault(){}})
+ assert.deepEqual(calls.at(-1),{action:'addStaff',month,revision:21,name:'Третий',team:'B&B',grade:'Мастер',ecc:302,meet:60,ea:18,h:120.5})
+ assert.match(app.innerHTML,/Третий Демо/)
+ assert.ok(validate(calls.at(-1)))
+ assert.throws(()=>validate({...calls.at(-1),id:'T02'}),/INVALID/)
+ assert.throws(()=>validate({...calls.at(-1),role:'ADMIN'}),/INVALID/)
+ assert.throws(()=>validate({...calls.at(-1),name:'<tag>'}),/INVALID/)
+ assert.throws(()=>validate({action:'restoreStaff',id:'T01',revision:12,month}),/INVALID/)
+ for(const role of ['HOSTESS','OBSERVER']){
+  const next=snapshot(role);next.directory=raw.directory
+  assert.equal(project(next,cmd).directory,undefined)
+  assert.throws(()=>project(next,calls.at(-1)),/DENIED/)
+  const restricted=await client(role)
+  restricted.click('staffPage')
+  assert.doesNotMatch(restricted.app.innerHTML,/Добавить сотрудника|В архив|Состав команды/)
+ }
+})

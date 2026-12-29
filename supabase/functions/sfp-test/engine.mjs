@@ -12,7 +12,8 @@ const num=(x,max)=> Number.isFinite(x)&&x>=0&&x<=max&&Math.round(x*100)/100===x
 const date=s=> typeof s==='string' && /^20\d\d-\d\d-\d\d$/.test(s) && Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0,10)===s
 export function validate(c) {
   check(c && typeof c==='object' && !Array.isArray(c))
-  const extra={dashboard:[],annual:[],myYear:[],closeMonth:['revision'],reopenMonth:['revision'],reports:['source','date','rows','revision'],settings:['rows','revision'],
+  const extra={addStaff:['revision','name','grade','team','ecc','meet','ea','h'],archiveStaff:['revision','id'],restoreStaff:['revision','id'],
+    dashboard:[],annual:[],myYear:[],closeMonth:['revision'],reopenMonth:['revision'],reports:['source','date','rows','revision'],settings:['rows','revision'],
     start:['title','minutes','pass','questions','recipients'],end:['quiz'],answer:['quiz','index','option'],finish:['quiz'],
     assign:['date','topic','note','due','rows','file'],confirm:['job','step']}
   check(typeof c.month==='string' && /^20\d\d-(0[1-9]|1[012])$/.test(c.month))
@@ -21,7 +22,13 @@ export function validate(c) {
   if(custom)return custom
   check(Object.hasOwn(extra,c.action))
   check(Object.keys(c).every(k=>['month','action',...extra[c.action]].includes(k)))
-  if(['closeMonth','reopenMonth'].includes(c.action))check(int(c.revision,1,Number.MAX_SAFE_INTEGER))
+  if(['closeMonth','reopenMonth','addStaff','archiveStaff','restoreStaff'].includes(c.action))check(int(c.revision,1,Number.MAX_SAFE_INTEGER))
+  if(['archiveStaff','restoreStaff'].includes(c.action))check(code(c.id)&&c.id!=='T01')
+  if(c.action==='addStaff'){
+    check(str(c.name,48)&&c.name.trim().length>=2&&!/[<>/\x00-\x1f\x7f]/.test(c.name))
+    check(['IQOS','B&B'].includes(c.team)&&grades.includes(c.grade))
+    check(['ecc','meet','ea'].every(k=>int(c[k],1,100000))&&num(c.h,744)&&c.h>0)
+  }
   if (['reports','settings','assign'].includes(c.action)) {
     check(Array.isArray(c.rows)&&int(c.rows.length,1,100)&&new Set(c.rows.map(x=>x?.id)).size===c.rows.length)
     if(c.action!=='settings')check(date(c.date)&&c.date.startsWith(c.month+'-'))
@@ -163,7 +170,7 @@ export function project(raw,c) {
   const role=raw?.kind
   check(roles.includes(role),'DENIED')
   if(c.action==='myYear')return personalYear(raw,c)
-  if(['closeMonth','reopenMonth'].includes(c.action))check(role==='ADMIN','DENIED')
+  if(['closeMonth','reopenMonth','addStaff','archiveStaff','restoreStaff'].includes(c.action))check(role==='ADMIN','DENIED')
   if(c.action==='download'){
     check(role!=='OBSERVER'&&raw.base64&&raw.mime,'DENIED')
     return {ok:true,role,base64:raw.base64,mime:raw.mime}
@@ -177,7 +184,18 @@ export function project(raw,c) {
   if(role==='HOSTESS')check(code(own)&&roster.length<=1&&roster.every(x=>x.id===own),'DENIED')
   const data={ok:true,role,month:c.month,today,now,list:roster.map(p=>card(p,role,c.month,today))}
   if(raw.period)data.period={closed:raw.period.closed===true,changedAt:raw.period.changedAt??null,canClose:role==='ADMIN'&&raw.period.canClose===true}
-  if(role==='ADMIN') data.revision=raw.revision
+  if(role==='ADMIN'){
+    data.revision=raw.revision
+    if(int(raw.waitingForPlan,0,1000000))data.waitingForPlan=raw.waitingForPlan
+    if(raw.directory){
+      data.directory=raw.directory.map(x=>{
+        check(code(x.id)&&typeof x.name==='string'&&['IQOS','B&B'].includes(x.team),'INVALID')
+        return {id:x.id,name:x.name,team:x.team,retiredOn:x.retiredOn||null,connected:x.connected===true}
+      })
+      if(code(raw.staffChanged))data.staffChanged=raw.staffChanged
+    }
+    for(const row of data.list)row.retiredOn=raw.roster.find(x=>x.id===row.id)?.retiredOn||null
+  }
   if(role!=='OBSERVER'){
     data.jobs=(raw.jobs??[]).filter(j=>role==='ADMIN'||j.code===own)
     data.quizzes=(raw.quizzes??[]).map(q=>exam(q,role,own,now))

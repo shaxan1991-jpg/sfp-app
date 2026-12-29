@@ -1,4 +1,5 @@
 import {telegramCommand} from './activity.mjs'
+const validPeer=v=>typeof v==='string'&&/^T(?:0[2-9]|[1-9][0-9]{1,3})$/.test(v)
 const username='SFP_Samarkand_V2_Test_bot'
 const hex=bytes=>Array.from(bytes,v=>v.toString(16).padStart(2,'0')).join('')
 const random=n=>hex(crypto.getRandomValues(new Uint8Array(n)))
@@ -16,9 +17,10 @@ async function api(token,method,params){
 export async function setup(actor,command,env,rpc,call=api,readSecret){
  assert(actor.startsWith('lab:'),'DENIED')
  const {action,proof,profile}=command
- assert(['status','enable','private','group','unlink','peer','dropPeer'].includes(action))
- const peer=action==='peer'||action==='dropPeer'
- if(peer)assert(typeof profile==='string'&&/^T0[234]$/.test(profile))
+ assert(['status','enable','private','group','unlink','peer','dropPeer','approvePeer'].includes(action))
+ const peer=action==='peer'||action==='dropPeer'||action==='approvePeer'
+ if(peer)assert(validPeer(profile))
+ if(action==='approvePeer')assert(typeof command.ticket==='string'&&/^[0-9a-f]{8}$/.test(command.ticket))
  const checked=async cmd=>{
   const r=await rpc(actor,cmd)
   if(r?.error)fail(r.error)
@@ -28,8 +30,10 @@ export async function setup(actor,command,env,rpc,call=api,readSecret){
  let state=await checked({action:'state'})
  if(action==='unlink')state=await checked({action:'unlink'})
  if(peer)assert(state.paired&&state.grouped,'CONFLICT')
+ if(peer)assert(state.peers?.some(p=>p.profile===profile))
+ if(action==='approvePeer')state=await checked({action,profile,ticket:command.ticket})
  if(action==='dropPeer')state=await checked({action,profile})
- const peers=()=>Array.isArray(state.peers)?state.peers.filter(p=>/^T0[234]$/.test(p.profile)).map(p=>({
+ const peers=()=>Array.isArray(state.peers)?state.peers.filter(p=>validPeer(p.profile)).map(p=>({
   profile:p.profile,status:p.status,expires:p.expires,lastReport:p.lastReport,
   lastGroupReport:p.lastGroupReport,lastPlainReport:p.lastPlainReport
  })):[]
@@ -98,7 +102,8 @@ export async function receive(req,rpc){
    const peer=code.startsWith('s_')
    const out=await rpc(actor,{action:'redeem',sender,room,purpose:peer?'peer':dm?'private':'group',hash:await hash(code)})
    if(peer){
-     if(!out?.linked||!/^T0[234]$/.test(out.profile))return {method:'sendMessage',chat_id:room,text:'Ссылка недоступна для этого аккаунта. Открой её с другого учебного аккаунта или попроси новую ссылку.'}
+     if(!out?.linked||!validPeer(out.profile))return {method:'sendMessage',chat_id:room,text:'Ссылка недоступна для этого аккаунта. Открой её с другого учебного аккаунта или попроси новую ссылку.'}
+     if(typeof out.ticket==='string'&&/^[0-9a-f]{8}$/.test(out.ticket))return {method:'sendMessage',chat_id:room,text:'Профиль '+out.profile+'. Код заявки '+out.ticket+'. Назови его лично координатору в течение 10 минут. После подтверждения отправь полный отчёт в SFP TEST в течение 10 минут. Не публикуй код в группе.'}
      return {method:'sendMessage',chat_id:room,text:'Профиль '+out.profile+' зарезервирован на 10 минут. Отправь в группу SFP TEST обычное сообщение со своего аккаунта. Например,\n\nECC 12\nMEET 3\nEA 1\nЧасы 5:30\n\nПервый полный отчёт завершит подключение.'}
    }
    if(!out?.linked||!dm)return ignore

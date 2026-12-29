@@ -28,6 +28,8 @@ begin
  perform public.sfp_test_pair(owner_id,invite);
  r:=public.sfp_test_pair(h,use_link);
  if r->>'profile' is distinct from 'T02' then raise exception 'redeem';end if;
+ if r->>'ticket' is null then raise exception 'approval code';end if;
+ if public.sfp_test_pair(owner_id,jsonb_build_object('action','approvePeer','profile','T02','ticket',r->>'ticket'))?'error' then raise exception 'approval';end if;
  if public.sfp_test_pair(h,use_link)->>'error' is distinct from 'DENIED' then raise exception 'replay';end if;
  if exists(select from sfp_test.members where subject=user2 and active) then raise exception 'premature login';end if;
  if public.sfp_test_pair(owner_id,invite)->>'error' is distinct from 'CONFLICT' then raise exception 'claim race';end if;

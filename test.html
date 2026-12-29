@@ -124,7 +124,7 @@ function toast(s){$('#toast').textContent=s;$('#toast').hidden=false;clearTimeou
 function pop(html){modal.innerHTML=html+act('cancel','Закрыть','secondary');modal.showModal()}
 function go(p){page=p;render();window.scrollTo(0,0)}
 function clearState(){personal=null;coachingFilter='all';quizBack='learn';reportFilter='all';chosenDay='';category='all';materialId='';queryText='';linkedBrief=null;draftReport=null;mode='current';editId='';seq++;d=null;annual=[];id='';selectedQuiz='';page='home';detail='kpi';team='all';reportDate='';historyType='official';clearTimeout(statTimer);modal.close();modal.replaceChildren();app.innerHTML=brand+empty('Загружаем кабинет…')}
-const errors={LOCKED:'Месяц закрыт. Сначала открой его для исправлений.',TOO_EARLY:'Месяц можно закрыть с 01:00 первого числа следующего месяца.',MISSING_CUT:'Заполни итоговый срез за последний день месяца для всех сотрудников.',AUTH:'Откройте приложение через тестового бота. Для входа нужна действующая привязка.',DENIED:'Для этого аккаунта нет доступа.',INVALID:'Проверьте дату и значения полей.',CONFLICT:'Данные изменились. Обновите экран перед сохранением.',CLOSED:'Тест или попытка уже завершены.',UNAVAILABLE:'Сервер временно недоступен. Обновите страницу.'}
+const errors={NO_MONTH:'Сначала создай текущий месяц.',CURRENT_ONLY:'Открой текущий месяц. Вернуть карточку можно в месяц ухода.',SAME_NAME:'Такое имя уже есть в команде. Добавь отличительный знак или фамилию.',LOCKED:'Месяц закрыт. Сначала открой его для исправлений.',TOO_EARLY:'Месяц можно закрыть с 01:00 первого числа следующего месяца.',MISSING_CUT:'Заполни итоговый срез за последний день месяца для всех сотрудников.',AUTH:'Откройте приложение через тестового бота. Для входа нужна действующая привязка.',DENIED:'Для этого аккаунта нет доступа.',INVALID:'Проверьте дату и значения полей.',CONFLICT:'Данные изменились. Обновите экран перед сохранением.',CLOSED:'Тест или попытка уже завершены.',UNAVAILABLE:'Сервер временно недоступен. Обновите страницу.'}
 async function request(body){
   const headers={'Content-Type':'application/json'}
   if(!lab){if(!tg?.initData)throw Error('AUTH');headers['X-Sfp-Init']=tg.initData}
@@ -156,7 +156,8 @@ async function load(body={action:'dashboard'},next=page,msg='',silent=false){
   else if(body.action==='annual')annual=r.rows
   else{if(d&&d.role!==r.role)throw Error('DENIED');d=r;offset=Date.parse(d.now)-Date.now()}
   if(silent){const y=scrollY;page=next;render();window.scrollTo(0,y)}else go(next)
-  if(msg)toast(msg)
+  if(body.action==='addStaff'&&d.staffChanged)toast('Создан '+d.staffChanged+'. Открой «Подключение Telegram».')
+  else if(msg)toast(msg)
  }catch(e){
   if(stale())return
   const s=(body.file||body.action==='attach')&&e.message==='INVALID'?'Проверь формат и размер отчёта. Нужен PDF, JPG или PNG до 5 МБ.':
@@ -180,8 +181,38 @@ function home(){
    missing.length?item('diff','info','Без официального среза · '+missing.length,'Проверить сверку отчётов','amber'):item('diff','list','Срезы есть у всех','Открыть сверку','mint'))+
  '<h2>Разделы</h2><div class="tiles">'+block+'</div>'
 }
+function staffPage(){
+ const all=d.directory||[],active=all.filter(x=>!x.retiredOn),past=all.filter(x=>x.retiredOn)
+ const current=month===d.today.slice(0,7)
+ const member=x=>'<div class="card"><b>'+esc(x.id)+' · '+esc(x.name)+'</b><p class="sub">'+esc(x.team)+' · '+
+  (x.retiredOn?'В архиве с '+ru(x.retiredOn):x.connected?'Telegram подключён':'Нет подключения')+'</p>'+
+  (x.id==='T01'?help('Основной учебный профиль защищён от удаления.'):
+    !current?'':x.retiredOn?(x.retiredOn.startsWith(month)?act('askRestore:'+x.id,'Вернуть из архива','secondary'):''):
+    act('askRetire:'+x.id,'В архив','secondary'))+'</div>'
+ return '<h1>Состав команды</h1>'+help('Учебный кабинет. Вводи только вымышленные имена. Для нового сотрудника создай отдельную карточку.')+
+  (current?(d.list.length?act('newStaff','Добавить сотрудника'):emptyMonth()):act('staffNow','Открыть текущий месяц'))+
+  (lab?'<a class="secondary" href="/telegram">Подключение Telegram</a>':'')+
+  '<h2>В команде · '+active.length+'</h2>'+active.map(member).join('')+
+  (past.length?'<h2>В архиве · '+past.length+'</h2>'+help('Отчёты и история сохранены. За месяц ухода можно внести официальный итог.')+past.map(member).join(''):'')
+}
+function newStaff(){
+ return '<h1>Добавить сотрудника</h1>'+help('Создаётся новая учебная карточка без чужой истории. План будет действовать с текущего месяца и для уже созданных будущих месяцев.')+
+  '<form id="addStaff"><div class="card">'+field('name','Учебное имя','','text','required minlength="2" maxlength="48" placeholder="Например, Участник 5"')+
+   selectField('team','Группа',{'IQOS':'IQOS','B&B':'B&B'},'IQOS')+
+   selectField('grade','Грейд',{'Базовый':'Базовый','Уверенный':'Уверенный','Мастер':'Мастер'},'Базовый')+
+   '<h3>План на месяц</h3><div class="grid">'+keys.map(k=>field(k,labels[k],'','number','required min="'+(k==='h'?'0.01':'1')+'" max="'+(k==='h'?744:100000)+'" step="'+(k==='h'?'0.01':1)+'"')).join('')+'</div></div>'+
+   submit('Создать карточку')+'</form>'
+}
+function staffDialog(id,restore){
+ const x=d.directory.find(y=>y.id===id&&!!y.retiredOn===restore)
+ if(!x||id==='T01'||month!==d.today.slice(0,7))return
+ modal.innerHTML='<h2>'+(restore?'Вернуть в команду?':'Отозвать доступ?')+'</h2><p>'+esc(x.name)+' · '+esc(id)+'</p>'+
+  '<p>'+(restore?'Это та же карточка с прежней историей. Для входа в Telegram нужна новая ссылка для того же аккаунта.':'Сотрудник потеряет доступ к кабинету. Личная ссылка перестанет действовать. Отчёты сохранятся. Удаление из самой группы Telegram выполняется отдельно.')+'</p>'+
+  act((restore?'restoreStaff:':'archiveStaff:')+id+':'+d.revision,restore?'Вернуть в команду':'Отозвать доступ и убрать в архив')+act('cancel','Отмена','secondary')
+ modal.showModal()
+}
 function roster(){
- return '<h1>Команда</h1>'+(admin()&&d.list.length?item('attendance','cal','Выходы и отчёты','Кто сдал отчёт, графики и визиты','mint')+item('manager','chart','Мой план','Общий факт IQOS и B&B'):'')+teamTabs()+visible().map(x=>act('person:'+x.id,'<span class="badge '+(x.team==='IQOS'?'':'amber')+'">'+esc(x.name[0])+'</span><span class="fill">'+esc(x.name)+'<small>'+esc(x.team)+' · '+esc(x.settings.grade)+'</small><small>'+(x.cut?'Срез по '+ru(x.cut):'Нет среза')+'</small></span><span class="percent">'+pct(x.current.ecc,x.plan.ecc)+'%<small>ECC</small></span>','item')).join('')+(visible().length?'':empty('Нет данных за месяц'))
+ return '<h1>Команда</h1>'+(admin()&&d.directory?item('staffPage','person','Состав команды','Добавить сотрудника или отозвать доступ','violet'):'')+(admin()&&d.list.length?item('attendance','cal','Выходы и отчёты','Кто сдал отчёт, графики и визиты','mint')+item('manager','chart','Мой план','Общий факт IQOS и B&B'):'')+teamTabs()+visible().filter(x=>!x.retiredOn||month<d.today.slice(0,7)).map(x=>act('person:'+x.id,'<span class="badge '+(x.team==='IQOS'?'':'amber')+'">'+esc(x.name[0])+'</span><span class="fill">'+esc(x.name)+'<small>'+esc(x.team)+' · '+esc(x.settings.grade)+'</small><small>'+(x.cut?'Срез по '+ru(x.cut):'Нет среза')+'</small></span><span class="percent">'+pct(x.current.ecc,x.plan.ecc)+'%<small>ECC</small></span>','item')).join('')+(visible().length?'':empty('Нет данных за месяц'))
 }
 function comparison(x){
  if(!x.cut)return empty('Нет официального среза')
@@ -310,7 +341,7 @@ function reports(){
  const future=month>d.today.slice(0,7)
  if(future)reportType='settings'
  const settings=reportType==='settings'
- const chosen=d.list.filter(x=>!editId||x.id===editId)
+ const chosen=d.list.filter(x=>(!editId||x.id===editId)&&(!x.retiredOn||reportType!=='manual'||reportDate<=x.retiredOn))
  const max=month===d.today.slice(0,7)?d.today:month+'-'+new Date(Date.UTC(+month.slice(0,4),+month.slice(5),0)).getUTCDate()
  if(!reportDate.startsWith(month))reportDate=max
  if(!chosen.length)return emptyMonth()
@@ -324,14 +355,14 @@ function reports(){
  chosen.map(x=>{
  const values=settings?x.settings:x.reports.find(v=>v.date===reportDate&&v.source===(reportType==='official'?'official':'daily'))
  const nums=(fields,optional=false)=>'<div class="grid">'+Object.entries(fields).map(([k,l])=>field(x.id+k,l,values?.[k]??'','number',(optional?'':'required ')+'min="'+(settings&&!optional?1:0)+'" max="'+(['gt','tg','calls'].includes(k)?100:k==='h'?(settings?744:reportType==='official'?24*Number(reportDate.slice(8)):24):100000)+'" step="'+(['h','gt','tg','calls'].includes(k)?'0.01':1)+'" inputmode="decimal"')).join('')+'</div>'
- return '<div class="card"><label class="flex"><input type="checkbox" name="selected" value="'+x.id+'" '+(editId?'checked':'')+'><b>'+esc(x.name)+'</b> · '+esc(x.team)+'</label><fieldset style="padding:0;border:0;min-width:0" '+(editId?'':'disabled hidden')+'>'+
+ return '<div class="card"><label class="flex"><input type="checkbox" name="selected" value="'+x.id+'" '+(editId?'checked':'')+'><b>'+esc(x.name)+'</b> · '+esc(x.team)+(x.retiredOn?' · Архив':'')+'</label><fieldset style="padding:0;border:0;min-width:0" '+(editId?'':'disabled hidden')+'>'+
  (settings?'<label>Грейд<select name="'+x.id+'grade">'+['Базовый','Уверенный','Мастер'].map(g=>'<option '+(g===x.settings.grade?'selected':'')+'>'+g+'</option>').join('')+'</select></label>':'')+nums(labels)+(settings&&!future?nums({gt:'GT, %',tg:'Бот, %',calls:'Обзвон, %',yap:'Случаи YAP'},true):'')+'</fieldset></div>'
  }).join('')+submit('Сохранить выбранных')+'</form>'
 }
 const nameOf=id=>esc(d.list.find(x=>x.id===id)?.name||id)
 const dueDate=()=>month===d.today.slice(0,7)?d.today:month+'-01'
 const activeExam=()=>d.quizzes?.find(q=>!q.closed)
-const targetList=(many=true)=>'<div class="card"><h3>Кому назначить</h3>'+d.list.filter(m=>!many||!linkedBrief||linkedBrief.audience==='all'||linkedBrief.audience===m.team).map((m,i)=>'<label class="flex"><input name="to" type="'+(many?'checkbox':'radio')+'" value="'+m.id+'" '+(many?'checked':'required')+'>'+esc(m.name)+'</label>').join('')+'</div>'
+const targetList=(many=true)=>'<div class="card"><h3>Кому назначить</h3>'+d.list.filter(m=>!m.retiredOn&&(!many||!linkedBrief||linkedBrief.audience==='all'||linkedBrief.audience===m.team)).map((m,i)=>'<label class="flex"><input name="to" type="'+(many?'checkbox':'radio')+'" value="'+m.id+'" '+(many?'checked':'required')+'>'+esc(m.name)+'</label>').join('')+'</div>'
 function learn(){
  return '<h1>Обучение</h1>'+item('library','book','Библиотека','Стандарты, брифы и курсы','violet')+
   (admin()&&!activeExam()&&d.list.length?act('create','Подготовить тест'):'')+
@@ -486,7 +517,7 @@ const defaultDay=()=>workingDay().startsWith(month)?workingDay():firstDay()
 const curPerson=()=>me()||d.list[0]
 const selectField=(key,label,choices,current)=>'<label>'+label+'<select name="'+key+'">'+Object.entries(choices).map(([value,label])=>'<option value="'+esc(value)+'" '+(value===current?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>'
 const pickEmployee=()=>selectField('employee','Сотрудник',Object.fromEntries(d.list.map(x=>[x.id,x.name])),curPerson()?.id)
-const emptyMonth=()=>empty('Нет планов за этот месяц.'+(admin()?act('init','Создать месяц'):''))
+const emptyMonth=()=>empty((admin()&&d.waitingForPlan?'Сохранено отчётов без плана — '+d.waitingForPlan+'. Они появятся после создания месяца.':'Нет планов за этот месяц.')+(admin()?act('init','Создать месяц'):''))
 
 const staffTitle=x=>'<p class="sub">'+esc(x.name)+' · '+esc(x.team)+'</p>'
 function leBadge(value,plan){
@@ -602,7 +633,7 @@ function reportStatus(x,date,day,clock){
 function attendance(){
  const date=chosenDay||defaultDay(),day=reportDay()
  const clock=shiftTime()
- const rows=visible().map(x=>reportStatus(x,date,day,clock))
+ const rows=visible().filter(x=>!x.retiredOn||date<x.retiredOn).map(x=>reportStatus(x,date,day,clock))
  const waiting=rows.filter(t=>t.waiting),done=rows.filter(t=>t.done)
  const list=reportFilter==='waiting'?waiting:reportFilter==='done'?done:rows
  const blank=reportFilter==='waiting'?'За этот день нет ожидаемых отчётов.':reportFilter==='done'?'За этот день пока нет полных отчётов.':'Нет сотрудников в этой группе.'
@@ -628,7 +659,7 @@ function library(){
 function material(){
  const a=d.materials.find(t=>t.id===materialId)
  if(!a)return empty('Материал больше не доступен')
- const to=d.list.filter(x=>a.audience==='all'||x.team===a.audience)
+ const to=d.list.filter(x=>!x.retiredOn&&(a.audience==='all'||x.team===a.audience))
  return '<p class="sub">'+categoryNames[a.category]+' · '+time(a.posted)+'</p><h1 class="wrap">'+esc(a.title)+'</h1>'+liveExamLink()+'<article class="card reading">'+esc(a.body)+'</article>'+
  (admin()?'<h2>Ознакомились '+to.filter(x=>a.read.some(t=>t.id===x.id)).length+' из '+to.length+'</h2><div class="card">'+to.map(x=>{const t=a.read.find(r=>r.id===x.id);return row(esc(x.name),t?time(t.at):'Ожидается')}).join('')+'</div>'+
  (!activeExam()&&to.length?act('fromBrief','Подготовить тест по материалу'):'')+act('askArchive','Убрать в архив','secondary'):
@@ -840,7 +871,7 @@ function render(){
  const role=lab?people[person]:roles[d.role]
  const header='<div class="bar">'+(page==='home'?brand:act('back','Назад','iconbtn')+'<span class="lab">SFP · ТЕСТ</span>')+'<button type="button" aria-label="Обновить данные" class="iconbtn" data-a="refresh">'+icon('sync')+'</button></div><div class="date">'+(lab?act('roles',icon('person')+role):'<span class="sub">'+esc(role)+'</span>')+
  (page==='myYear'?'':act('month',icon('cal')+monthTitle(month)))+'</div>'
- const views={home,card,...(staff()?{tasks:myTasks,myYear}:{}),...(!staff()?{team:roster,diff:diffPage}:{}),...(!viewer()?{learn,quiz,calendar,profile:passport,library,material}:{}),...(admin()?{annual:byYear,reports,assign:assignment,create:createExam,paste,manager,compose,schedule,attendance}:{})}
+ const views={home,card,...(staff()?{tasks:myTasks,myYear}:{}),...(!staff()?{team:roster,diff:diffPage}:{}),...(!viewer()?{learn,quiz,calendar,profile:passport,library,material}:{}),...(admin()?{staffPage,newStaff,annual:byYear,reports,assign:assignment,create:createExam,paste,manager,compose,schedule,attendance}:{})}
  if(!Object.hasOwn(views,page))page='home'
  app.innerHTML=header+views[page]()+'<div class="legal">'+(lab?'Закрытый тест · Условные данные<br>':'Тестовая версия · ')+time(d.now)+' · Самарканд</div>'
  if(page==='create')examButton()
@@ -874,6 +905,16 @@ document.addEventListener('click',e=>{
  if(k==='cancel'){modal.close();if(['home','quiz','learn','tasks','material'].includes(page))render();return}
  if(k==='roles'&&lab)return pop('<h2>Проверка доступа</h2><p class="sub">Только для владельца этого стенда. Каждый вход использует отдельную учётную запись.</p>'+Object.keys(people).map(p=>act('as:'+p,people[p]+(p===person?' ✓':''),'')).join(''))
  if(k==='as'&&lab&&Object.hasOwn(people,v)){person=v;clearState();return load()}
+ if(admin()&&d?.directory){
+  if(k==='staffPage')return go(k)
+  if(k==='staffNow'){month=d.today.slice(0,7);clearState();return load({action:'dashboard'},'staffPage')}
+  if(k==='newStaff'&&month===d.today.slice(0,7))return go(k)
+  if(k==='askRetire'||k==='askRestore')return staffDialog(v,k==='askRestore')
+  if(['archiveStaff','restoreStaff'].includes(k)&&modal.open&&page==='staffPage'){
+    modal.close()
+    return load({action:k,id:v,revision:Number(i)},'staffPage',k==='archiveStaff'?'Доступ отозван':'Карточка восстановлена')
+  }
+ }
  if(k==='myYear'&&staff()&&/^20[0-9]{2}$/.test(v))return load({action:'myYear',month:v+'-01'},'myYear')
  if(k==='myMonth'&&staff()&&personal?.rows.some(x=>x.month===v&&!x.empty)){
    month=v;clearState();detail='kpi';mode='official';return load({action:'dashboard'},'card')
@@ -887,6 +928,8 @@ document.addEventListener('click',e=>{
  if(admin()&&locked()&&['schedule','paste','rep','edit','acceptReport'].includes(k))return go('reports')
  if(k==='month')return pop('<h2>Период</h2><form id="month"><label>Месяц<input type="month" name="month" min="2000-01" max="2099-12" value="'+month+'" required></label>'+submit('Показать')+'</form><p class="sub">Для примера доступны ноябрь и декабрь 2026.</p>')
  if(k==='back'){
+  if(page==='newStaff')return go('staffPage')
+  if(page==='staffPage')return go('team')
   if(page==='myYear')return go('card')
   if(page==='material'||page==='compose')return go('library')
   if(page==='schedule')return go('calendar')
@@ -897,7 +940,7 @@ document.addEventListener('click',e=>{
   if(page==='quiz')return go(quizBack);if(page==='create'||page==='assign')return go('learn');if(page==='card'&&!staff())return go('team');team='all';return go('home')}
  if(k==='refresh'&&page==='myYear'&&staff())return load({action:'myYear',month:personal.year+'-01'},'myYear')
  if(k==='refresh'&&page==='reports'&&locked())return load()
- if(k==='refresh'&&['create','assign','reports','schedule','compose','paste','manager'].includes(page)){toast('Сохрани изменения или вернись назад');return}
+ if(k==='refresh'&&['newStaff','create','assign','reports','schedule','compose','paste','manager'].includes(page)){toast('Сохрани изменения или вернись назад');return}
  if(k==='refresh'){if(!d)return load();if(page==='annual')return load({action:'annual'},'annual');return load({action:'dashboard'},['create','reports','assign'].includes(page)?'home':page)}
  if(k==='person'){id=v;detail='kpi';mode='current';return go('card')}
  if(k==='card'){detail=v;mode='current';historyType='official';return go('card')}
@@ -943,6 +986,9 @@ document.addEventListener('change',e=>{
 document.addEventListener('submit',e=>{
  e.preventDefault();if(busy)return
  const f=e.target,fd=new FormData(f),g=k=>fd.get(k),num=k=>g(k)===''?null:Number(String(g(k)).replace(',','.'))
+ if(f.id==='addStaff'&&admin()&&page==='newStaff'){
+   return load({action:'addStaff',revision:d.revision,name:g('name').trim(),team:g('team'),grade:g('grade'),...Object.fromEntries(keys.map(k=>[k,num(k)]))},'staffPage')
+ }
  if(f.id==='month'){month=g('month');clearState();return load()}
  if(f.id==='rows'){
  const rows=fd.getAll('selected').map(id=>{

@@ -95,7 +95,7 @@ export async function handle(req,env,db=rpc) {
   } catch {return fail('INVALID',400)}
   try{return json(project(await db(principal,cmd.action==='preview'?{action:'dashboard',month:cmd.month}:cmd,env),cmd))}
   catch(e){
-    const byCode={INVALID:400,DENIED:403,CONFLICT:409,CLOSED:409,LOCKED:409,MISSING_CUT:409,TOO_EARLY:409}
+    const byCode={INVALID:400,DENIED:403,CONFLICT:409,CLOSED:409,SAME_NAME:409,CURRENT_ONLY:409,NO_MONTH:409,LOCKED:409,MISSING_CUT:409,TOO_EARLY:409}
     if(Object.hasOwn(byCode,e.message))return fail(e.message,byCode[e.message])
     return fail('UNAVAILABLE',503)
   }

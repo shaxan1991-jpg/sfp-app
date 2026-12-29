@@ -220,3 +220,15 @@ test('simultaneous reports retain the Telegram sender even if the text names the
  assert.deepEqual(bySender.get('101'),{ecc:30,meet:6,ea:3,h:7.5})
  assert.deepEqual(bySender.get('102'),{ecc:12,meet:3,ea:1,h:5.5})
 })
+
+test('approval requires the exact dynamic profile and a valid private claim',async()=>{
+ const state={bot:String(me.id),grouped:true,paired:true,peers:[{profile:'T15',status:'approval',account:'private'}]}
+ const calls=[]
+ const call=command=>setup(actor,command,env,async(_,q)=>{calls.push(q);return state},async(t,m)=>m==='getMe'?me:{url:hook})
+ await assert.rejects(call({action:'approvePeer',profile:'T16',ticket:'1234abcd'}),/INVALID/)
+ await assert.rejects(call({action:'approvePeer',profile:'T15',ticket:'bad'}),/INVALID/)
+ const r=await call({action:'approvePeer',profile:'T15',ticket:'1234abcd'})
+ assert.deepEqual(calls.at(-1),{action:'approvePeer',profile:'T15',ticket:'1234abcd'})
+ assert.equal(r.peers.length,1)
+ assert.doesNotMatch(JSON.stringify(r),/1234abcd|private/)
+})
