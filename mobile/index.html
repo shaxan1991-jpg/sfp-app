@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://telegram.org; connect-src https://kwkgimpljhavmfswjlsy.supabase.co; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>SFP Самарканд · Отчёты</title>
+<script src="https://telegram.org/js/telegram-web-app.js?65"></script>
+<style>
+:root{color-scheme:dark;--bg:#091522;--panel:#132438;--edge:#293f54;--ink:#eff5ff;--mint:#68e3cd;--hint:#b3c4d9;--blue:#91b7ff;--gold:#ffd077}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0 auto;max-width:640px;padding:18px 15px calc(32px + env(safe-area-inset-bottom));font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+header,nav,.row,.rail,.brand{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.brand{font-weight:750;font-size:17px}svg{background:#103656;border-radius:11px}
+strong,h1,h2,p{margin:0}h1{font-size:24px;letter-spacing:-.6px;margin:18px 0 10px}h2{font-size:18px;margin-bottom:4px}small,p,footer{color:var(--hint);font-size:14px}
+p{margin:7px 0}footer{text-align:center;margin-top:22px}
+button,input,select{font:inherit;color:inherit;background:var(--panel);min-height:46px;padding:9px 12px;font-weight:650;border:1px solid var(--edge);border-radius:14px;max-width:100%;min-width:0;cursor:pointer}
+button:disabled{opacity:.36}button:active{background:#20426c}.rail{margin:16px 0 12px}.rail strong{text-align:center;font-size:17px}.rail button{width:48px;font-size:19px}
+nav{padding:4px;gap:3px;background:#172e48;border-radius:16px}nav button{background:transparent;flex:1;border:0;font-size:14px;padding:6px 3px}button[aria-pressed=true],.primary{background:#195ab8;color:white}
+article{background:var(--panel);border:1px solid var(--edge);padding:16px;border-radius:20px;margin:12px 0}
+.row{margin:6px 0}.row span+span{text-align:right}.mint{color:var(--mint)}.gold{color:var(--gold)}.blue{color:var(--blue)}
+.bar{height:7px;background:#2c4259;border-radius:8px;overflow:hidden;margin-bottom:10px}.bar div{background:currentColor;height:100%;border-radius:8px}
+hr{height:1px;background:var(--edge);border:0;margin:16px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}.grid b{display:block;font-size:20px}
+select,.primary,.item{width:100%}.item{display:block;text-align:left;padding:13px;margin:8px 0}.item small{display:block;font-weight:400}
+summary{cursor:pointer;padding:12px 0;font-weight:700}details+details{border-top:1px solid var(--edge)}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:right;padding:8px 1px;border-top:1px solid var(--edge)}td:first-child,th:first-child{text-align:left}
+@media(max-width:365px){body{padding-inline:10px;font-size:14px}article{padding:12px}.brand{font-size:15px}nav button{font-size:12px}td,th{font-size:12px}}
+</style>
+</head>
+<body>
+<header><div class="brand"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><path d="M4 19h7l5-11 6 20 4-10h6" fill="none" stroke="#68e3cd" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>SFP Samarkand</div><button id="refresh" aria-label="Обновить">↻</button></header>
+<main aria-live="polite"><p>Загрузка отчёта…</p></main>
+<footer>Только просмотр · Время Самарканда</footer>
+<script type="module" src="./dashboard.mjs"></script>
+</body>
+</html>
