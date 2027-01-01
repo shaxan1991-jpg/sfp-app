@@ -14,14 +14,24 @@ const title=m=>['Январь','Февраль','Март','Апрель','Ма�
 const total=(cards,key,k)=>cards.length&&cards.every(c=>Number.isFinite(c[key]?.[k]))?cards.reduce((n,c)=>n+c[key][k],0):null
 function overview(cards){
  const grid=keys.map(k=>{
-  const fact=total(cards,'current',k),plan=total(cards,'plan',k)
-  return `<div><small>${metrics[k]}${pct(fact,plan)}</small><b>${fmt(fact)} <small>/ ${fmt(plan)}</small></b></div>`
+  const fact=total(cards,'current',k),plan=total(cards,'plan',k),official=total(cards,'official',k)
+  const width=plan>0&&fact!=null?Math.min(100,fact/plan*100):null
+  return `<section><div class="row"><strong>${metrics[k]}</strong><span class="${width===100?'mint':'blue'}">${pct(fact,plan).replace(' · ','')}</span></div>
+  <b>${fmt(fact)} <small>/ ${fmt(plan)}</small></b>
+  ${width!=null?`<div class="bar ${width===100?'mint':'blue'}"><div style="width:${width}%"></div></div>`:''}
+  <small>Официально · ${fmt(official)}</small></section>`
  }).join('')
- return `<article><h2>Команда · ${cards.length}</h2><small>Итого с дневными отчётами / план</small><div class="grid">${grid}</div>
- ${cards.some(c=>!c.current||!c.plan)?'<p>Прочерк означает, что данных по команде недостаточно.</p>':''}</article>`+
- cards.map((c,i)=>`<button class="item" data-person="${i}">${esc(c.name)} <span class="mint">›</span>
- <small>${esc(c.team)} · ${c.official?'Срез '+short(c.official.day):'Нет среза'}</small>
- <small>ECC ${fmt(c.current?.ecc)} / ${fmt(c.plan?.ecc)}${pct(c.current?.ecc,c.plan?.ecc)} · Meet ${fmt(c.current?.meet)} / ${fmt(c.plan?.meet)}</small></button>`).join('')
+ const dates=[...new Set(cards.map(c=>c.official?.day))]
+ const summary=dates.length===1&&dates[0]?'Срез по '+stamp(dates[0]):dates.length>1?'Даты срезов различаются':'Нет официального среза'
+ const empty=cards.every(c=>!c.current&&!c.plan&&!c.official)
+ return (empty?'':`<article class="overview"><h2>Выполнение плана</h2><small>${summary}</small><div class="grid">${grid}</div>
+ <p>${cards.some(c=>!c.current||!c.plan)?'Прочерк означает, что данных по команде недостаточно.':'К срезу добавлены полные дневные отчёты после него. Если среза нет, учтены только полные отчёты.'}</p></article>`)+
+ `<h2 class="people">Команда · ${cards.length}</h2>`+
+ cards.map((c,i)=>{
+  const initials=String(c.name??'').trim().split(/\s+/).slice(0,2).map(w=>w[0]||'').join('')
+  return `<button class="item" data-person="${i}"><span class="avatar">${esc(initials)}</span><span class="person"><strong>${esc(c.name)}</strong><small>${esc(c.team)} · ${c.official?'Срез '+short(c.official.day):'Нет среза'}</small></span>
+  ${c.current?`<span class="score">ECC ${fmt(c.current.ecc)}<small>Meet ${fmt(c.current.meet)}</small></span>`:''}</button>`
+ }).join('')
 }
 function bar(label,value,plan,cls){
  const w=Math.min(100,Math.max(0,value/plan*100))
@@ -40,7 +50,7 @@ function results(c,m,privateView){
   const plan=c.plan?.[k],value=c.current?.[k]
   return '<hr>'+row('<b>'+metrics[k]+'</b>','План '+fmt(plan))+
    bar('Официально',c.official?.[k],plan,'blue')+bar('Итого',value,plan,'mint')+
-   row('Группа за месяц',fmt(c.group?.[k]))+
+   row('По дневным отчётам',fmt(c.group?.[k]))+
    (value!=null&&plan>0?(value===plan?row('План выполнен','✓','mint'):row(value>plan?'Сверх плана':'До плана',fmt(Math.abs(plan-value)),value>plan?'mint':'gold')):'')
  }).join('')+'</article>'
 }
@@ -52,7 +62,7 @@ function history(x){
 function salary(x){
  const t=x.thresholds
  return `<article><h2>Пороги и YAP</h2>${t?['gt','tg','calls','yap'].map((k,i)=>row(['GT','TG','Звонки','YAP'][i],fmt(t[k])+(i<3&&t[k]!=null?'%':''))).join(''):'<p>Нет данных за месяц.</p>'}</article>
- <article><h2>Предварительный расчёт</h2><p>Только по официальным срезам. Суммы в сумах. Каждый срез показывает расчёт с начала месяца.</p>${x.pay.length?x.pay.map((p,i)=>
+ <article><h2>Предварительный расчёт</h2><p>Только по официальным срезам. Расчёт в сумах с начала месяца. Срезы не складываются.</p>${x.pay.length?x.pay.map((p,i)=>
  `<details ${i?'':'open'}><summary>По ${stamp(p.cut)}</summary>${p.incomplete?'<p class="gold">Не все пороги заполнены. Сумма может измениться.</p>':''}
  ${row('До удержаний',fmt(p.gross))}${row('В том числе бонус',fmt(p.bonus))}${row('Удержания',fmt(p.deductions))}${row('Из них за YAP',fmt(p.yapFine))}${row('<b>После удержаний</b>',fmt(p.net),'mint')}</details>`).join(''):'<p>Расчёта за этот месяц пока нет.</p>'}</article>`
 }
@@ -60,7 +70,7 @@ function shifts({staff,date,summary:s},m,today){
  return `<article><label class="row">День смены <input type="date" id="line" min="${m}-01" max="${m===today.slice(0,7)?today:last(m)}" value="${esc(date)}"></label>
  ${row('Открыли смену',fmt(s.opened)+' из '+fmt(s.total))}${row('Опоздали',fmt(s.late))}${row('Завершили',fmt(s.finished))}</article>`+
  staff.map(r=>`<article><h2>${esc(r.name)}</h2>${r.recorded?
- row('Статус',r.opened?'Смена открыта':'Неполные данные',r.opened?'mint':'gold')+
+ row('Статус',r.finished&&r.opened?'Смена завершена':r.opened?'Смена открыта':'Неполные данные',r.opened?'mint':'gold')+
  row('Геолокация',esc(r.geoStart))+row('Видео',esc(r.videoStart))+
  (r.staticGeo?'<p class="gold">Статичная геолокация</p>':'')+
  (r.shortVideo?'<p class="gold">Видео короче 4 секунд</p>':'')+
@@ -82,6 +92,7 @@ export function render(data,tab='kpi',idx=-1){
  if(cards.every(v=>!v.plan))html+=`<article><p>За этот месяц нет планов.</p>${prev?'<button class="primary" data-step="-1">'+title(shiftMonth(m,-1))+'</button>':''}</article>`
  if(!solo&&!c&&tab==='kpi')return html+overview(cards)
  if(!solo){
+  if(c)html+='<button class="all" data-person="-1">Вся команда</button>'
   html+=`<select aria-label="Сотрудник" id="person"><option value="-1">Вся команда</option>${cards.map((v,i)=>`<option value="${i}" ${i===idx?'selected':''}>${esc(v.name)}</option>`).join('')}</select>`
   if(!c)return html+'<p>Выберите сотрудника.</p>'
  }
@@ -144,7 +155,7 @@ if(typeof document!=='undefined'){
   if(b.dataset.person!==undefined){idx=Number(b.dataset.person);tab='kpi'}
   if(b.dataset.tab){
    tab=b.dataset.tab
-   if(tab==='kpi')idx=-1
+   if(tab==='kpi'&&b.getAttribute?.('aria-pressed')==='true')idx=-1
   }
   draw()
  }
