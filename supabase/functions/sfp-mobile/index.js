@@ -7,8 +7,10 @@ const db={
    return r?.bot_id
  },
  async read(actor,first,day){
-   const [r]=await sql`select sfp_private.mobile_read(${actor},${first}::date,${day}::date) as payload`
-   return r.payload
+   const [r]=await sql`select sfp_private.mobile_read(${actor},${first}::date,${day}::date) as payload
+     where (select count(*) from sfp_private.roles where state='ready' and kind='ADMIN')=1
+       and exists (select from sfp_private.roles where telegram_id=${actor} and state='ready' and kind='ADMIN')`
+   return r?.payload?.role==='ADMIN' ? r.payload : null
  }
 }
 Deno.serve(req=>handle(req,db))
