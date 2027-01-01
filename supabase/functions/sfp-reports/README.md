@@ -1,0 +1,7 @@
+# SFP reports • staged
+
+Private database functions and a single Edge Function with two POST routes. Run node test.mjs. The rollback check uses a migrated pre-launch snapshot, a timestamp after 1 January 2027 01:01 in Samarkand and two linked employee profiles. Use on an isolated snapshot only. It runs inside a rolled-back transaction. db.sql is already applied to the production project. Do not reapply.
+
+Keep gateway JWT verification on while staged. The report route requires the Telegram secret header matching the private Vault entry sfp_report_hook_v1. The month route requires x-sfp-init signed by Telegram for the configured bot. Direct browser use needs a separate CORS policy or a same-origin proxy. No profile selector and no lab login.
+
+Before cutover, synchronize legacy records and confirm role mappings, January plans and the official month workflow. Test a replacement bot token in the existing service first. Verify rollback with the current valid token. This function handles reports only. Do not point the main bot at it until commands, attachments, notifications, and the Mini App have a tested dispatcher. Keep reads and intake disabled until then. Set the cutover instant exactly once, preserve the old service and avoid overlaps. Preserve pending Telegram updates. Switch gateway authentication to handler authentication only after end-to-end testing. Never store actual credentials in git.
