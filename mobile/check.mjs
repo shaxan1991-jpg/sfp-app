@@ -32,7 +32,34 @@ assert.doesNotMatch(payHtml,/283|1183|<x>|Выберите сотрудника/
 const mixed=render({...two,extra:{...two.extra,D2:{pay:[previousPay]}}},'salary')
 assert.match(mixed,/1 из 2/)
 assert.doesNotMatch(mixed,/283|733|900/)
-assert.match(render({...two,month:'2027-01'},'salary'),/Расчёта за этот месяц пока нет/)
+const january={...two,month:'2027-01',today:'2027-01-15',manage:{team:[]},cards:two.cards.map(c=>({...c,plan:null,official:null}))}
+const emptyPay=render(january,'salary')
+assert.match(emptyPay,/Готовность данных/)
+assert.match(emptyPay,/Открыть планы января/)
+assert.match(emptyPay,/По правилам декабря 2026/)
+assert.doesNotMatch(emptyPay,/После удержаний|>900<|>450<|правила расчёта пока не подтверждены/)
+const ready={...january,cards:two.cards.map(c=>({...c,official:{...count,day:'2027-01-15'}})),extra:{}}
+for(const c of ready.cards)ready.extra[c.code]={thresholds:{gt:90,tg:40,calls:50,yap:0},grade:'Демо',pay:[],forecast:{...gross,bonus:25,yapFine:10,cut:c.official.day,rules:'2026-12'}}
+assert.match(render(ready,'salary'),/>900</)
+assert.match(render(ready,'salary',0),/>450</)
+assert.doesNotMatch(render(ready,'salary',0),/Расчёта за этот месяц пока нет/)
+assert.doesNotMatch(render({...ready,role:'OBSERVER'},'salary'),/Готовность данных|>900</)
+assert.doesNotMatch(render({...ready,role:'HOSTESS'},'salary'),/По правилам декабря 2026|>450</)
+const partial=structuredClone(ready)
+partial.extra.D1.thresholds.gt=null
+assert.match(render(partial,'salary'),/Частичный прогноз/)
+assert.match(render(partial,'salary',0),/Нужны данные · пороги и YAP/)
+assert.doesNotMatch(render(partial,'salary'),/>900</)
+const mixedDays=structuredClone(ready)
+mixedDays.cards[0].official.day=mixedDays.extra.D1.forecast.cut='2027-01-12'
+assert.match(render(mixedDays,'salary'),/Другой срез · 12.01/)
+assert.doesNotMatch(render(mixedDays,'salary'),/>900</)
+const finished=structuredClone(ready)
+finished.today='2027-01-31'
+for(const c of finished.cards)c.official.day=finished.extra[c.code].forecast.cut=finished.today
+assert.match(render(finished,'salary'),/Оценка за январь/)
+assert.doesNotMatch(render(finished,'salary'),/при том же темпе/)
+console.log('OK · January forecast, eligibility, coverage, mixed cuts, final day and roles')
 const daysHtml=render(two,'history')
 assert.match(daysHtml,/29\.12 · Учтено 2 из 2/)
 assert.match(daysHtml,/30\.12 · Учтено 1 из 2/)
