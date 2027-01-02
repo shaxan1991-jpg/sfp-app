@@ -40,6 +40,12 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:right;
 select{appearance:none;padding-right:34px;background:linear-gradient(45deg,transparent 50%,#b3c4d9 50%) right 20px center/6px 6px no-repeat,linear-gradient(135deg,#b3c4d9 50%,transparent 50%) right 14px center/6px 6px no-repeat,var(--panel)}
 @media(max-width:365px){.item{gap:8px;padding:11px}.avatar{display:none}.grid small,.grid .row{font-size:13px}.grid b{font-size:19px}.grid{column-gap:9px}.score{font-size:13px}}
 .snapshot{margin-top:14px;color:var(--gold);font-size:14px}
+.daily-grid,.day-nav{display:grid;gap:6px;margin:10px 0;grid-template-columns:repeat(4,minmax(0,1fr))}
+.daily-grid small{font-weight:400;display:block;font-size:13px}
+.daily-grid{margin-bottom:0;color:var(--mint)}
+.day-nav{grid-template-columns:1fr 1fr}
+.day-nav button{font-size:14px;padding:6px 3px;color:var(--blue)}
+details .item{background:var(--bg);font-size:14px}
 
 .managebar{display:flex;align-items:center;justify-content:space-between;gap:5px;margin:14px 0}
 .managebar button{color:var(--mint);background:#103d3e;border-color:#1d5354;font-size:15px}
