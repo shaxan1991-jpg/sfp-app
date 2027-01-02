@@ -63,6 +63,42 @@ function detailPay(p){
  (failed.length?'<p class="gold">'+failed.map(([k,min,label])=>label+' '+fmt(p[k])+'% при пороге '+min+'%').join(' · ')+'</p>':'')+
  row('За YAP',fmt(p.yapFine))+row('<b>После удержаний</b>',fmt(p.net),'mint')
 }
+function januaryForecast(data,people,team){
+ const items=people.map(c=>{
+  const x=data.extra?.[c.code],t=x?.thresholds,f=c.official
+  const plan=keys.every(k=>Number.isFinite(c.plan?.[k])&&c.plan[k]>0)
+  const day=f?.day?.startsWith(data.month+'-')&&f.day<=data.today?f.day:null
+  const cut=day&&keys.every(k=>Number.isFinite(f[k])&&f[k]>=0)
+  const thresholds=['gt','tg','calls'].every(k=>Number.isFinite(t?.[k])&&t[k]>=0&&t[k]<=100)&&Number.isSafeInteger(t?.yap)&&t.yap>=0
+  const missing=[!plan&&'план',!cut&&'официальный срез',!thresholds&&'пороги и YAP'].filter(Boolean)
+  const p=x?.forecast
+  const valid=!missing.length&&p?.rules==='2026-12'&&p.cut===day&&['gross','bonus','deductions','net','yapFine'].every(k=>Number.isSafeInteger(p[k])&&p[k]>=0)
+  return {c,day,plan,cut,thresholds,missing,p:valid?p:null}
+ })
+ const latest=items.map(r=>r.day).filter(Boolean).sort().at(-1)
+ const eligible=items.filter(r=>r.p&&r.day===latest)
+ const sum=k=>eligible.reduce((n,r)=>n+r.p[k],0)
+ const count=k=>items.filter(r=>r[k]).length
+ const reason=r=>r.missing.length?'Нужны данные · '+r.missing.join(', '):r.day!==latest?'Другой срез · '+short(r.day):'Расчёт недоступен. Проверьте грейд и данные среза.'
+ const finalDay=latest===last(data.month)
+ let html='<article class="overview"><h2>'+(finalDay?'Оценка за январь':'Прогноз зарплаты · LE')+'</h2><p class="gold">По правилам декабря 2026. Сумма к выплате не утверждена.</p>'
+ if(eligible.length){
+  html+='<p>Официальный срез по '+stamp(latest)+'. '+(finalDay?'':'Прогноз на 31 января при том же темпе, порогах и YAP. ')+'Суммы в сумах.</p>'
+  if(team)html+=row(eligible.length<items.length?'Частичный прогноз':'Учтено сотрудников',eligible.length+' из '+items.length,eligible.length<items.length?'gold':'')
+  html+=row('<b>После удержаний</b>',fmt(sum('net')),'mint')+
+   '<details><summary>Как получилась сумма</summary>'+row('До удержаний',fmt(sum('gross')))+row('В том числе бонус',fmt(sum('bonus')))+row('За пороги',fmt(sum('deductions')-sum('yapFine')))+row('За YAP',fmt(sum('yapFine')))+'</details>'
+ }else html+=team?'<p>Пока нет полного набора данных для прогноза на одну дату.</p>':'<p>'+reason(items[0])+'</p>'
+ if(team&&eligible.length<items.length){
+  html+='<hr><h2>Готовность данных</h2>'+[['plan','Планы'],['cut','Официальные срезы'],['thresholds','Пороги и YAP']].map(([key,label])=>row(label,count(key)+' из '+items.length)).join('')
+  if(data.manage&&count('plan')<items.length)html+='<button class="primary" data-mode="plans">Открыть планы января</button>'
+ }
+ html+='</article>'
+ if(!team)return html
+ return html+'<h2 class="people">По сотрудникам</h2>'+items.map((r,i)=>{
+  const included=r.day===latest&&r.p
+  return `<button class="item" data-person="${i}"><span class="person">${esc(r.c.name)}<small>${included?'Оценка после удержаний':reason(r)}</small></span><span class="score">${included?fmt(r.p.net)+' ':''}›</span></button>`
+ }).join('')
+}
 function forecastPay(data,people){
  if(data.month!=='2026-12'&&!people.some(c=>data.extra?.[c.code]?.forecast))return '<article><h2>Прогноз зарплаты · LE</h2><p>Для этого месяца правила расчёта пока не подтверждены.</p></article>'
  const dates=people.map(c=>c.official?.day).filter(d=>d?.startsWith(data.month+'-')).sort()
@@ -135,8 +171,9 @@ function history(x){
 }
 function salary(x,data,c){
  const t=x.thresholds
- return `<article><h2>Пороги и YAP</h2>${t?['gt','tg','calls','yap'].map((k,i)=>row(['GT','TG','Звонки','YAP'][i],fmt(t[k])+(i<3&&t[k]!=null?'%':''))).join(''):'<p>Нет данных за месяц.</p>'}</article>
- ${data.role==='ADMIN'?forecastPay(data,[c]):''}
+ const thresholds=`<article><h2>Пороги и YAP</h2>${t?['gt','tg','calls','yap'].map((k,i)=>row(['GT','TG','Звонки','YAP'][i],fmt(t[k])+(i<3&&t[k]!=null?'%':''))).join(''):'<p>Нет данных за месяц.</p>'}</article>`
+ if(data.month==='2027-01'&&data.role==='ADMIN')return januaryForecast(data,[c],false)+thresholds
+ return thresholds+`${data.role==='ADMIN'?forecastPay(data,[c]):''}
  <article><h2>Предварительный расчёт</h2><p>Только по официальным срезам. Расчёт в сумах с начала месяца. Срезы не складываются.</p>${x.pay.length?x.pay.map((p,i)=>
  `<details ${i?'':'open'}><summary>По ${stamp(p.cut)}</summary>${p.incomplete?'<p class="gold">Не все пороги заполнены. Сумма может измениться.</p>':''}
  ${data.role==='ADMIN'?detailPay(p):row('До удержаний',fmt(p.gross))+row('В том числе бонус',fmt(p.bonus))+row('Удержания',fmt(p.deductions))+row('Из них за YAP',fmt(p.yapFine))+row('<b>После удержаний</b>',fmt(p.net),'mint')}</details>`).join(''):'<p>Расчёта за этот месяц пока нет.</p>'}</article>`
@@ -163,6 +200,7 @@ function teamHistory({cards,extra,month}){
  }).join('')
 }
 function teamSalary(data){
+ if(data.month==='2027-01'&&data.role==='ADMIN')return januaryForecast(data,data.cards,true)
  const {cards,extra,month}=data
  const pay=cards.map(c=>extra?.[c.code]?.pay||[])
  const cut=cards.flatMap((c,i)=>[c.official?.day,...pay[i].map(p=>p.cut)]).filter(d=>d?.startsWith(month+'-')).sort().at(-1)
@@ -218,7 +256,7 @@ export function render(data,tab='kpi',idx=-1,metric='ecc'){
  if(role==='ADMIN'&&!c&&tab==='kpi'){
   if(m!==today.slice(0,7))html+='<button class="all" data-current="1">Текущий месяц · '+title(today.slice(0,7))+'</button>'
   if(cards.some(v=>!v.plan)||m===today.slice(0,7))html+=monthStatus(data)
- }else if(cards.every(v=>!v.plan))html+=`<article><p>За этот месяц нет планов.</p>${prev?'<button class="primary" data-step="-1">'+title(shiftMonth(m,-1))+'</button>':''}</article>`
+ }else if(!(role==='ADMIN'&&m==='2027-01'&&tab==='salary')&&cards.every(v=>!v.plan))html+=`<article><p>За этот месяц нет планов.</p>${prev?'<button class="primary" data-step="-1">'+title(shiftMonth(m,-1))+'</button>':''}</article>`
  if(!solo&&!c&&tab==='kpi')return html+overview(cards,data,metric)
  if(!solo){
   if(c)html+='<button class="all" data-person="-1">Вся команда</button>'
