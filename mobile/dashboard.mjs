@@ -25,7 +25,7 @@ function overview(cards){
  const summary=dates.length===1&&dates[0]?'Срез по '+stamp(dates[0]):dates.length>1?'Даты срезов различаются':'Нет официального среза'
  const empty=cards.every(c=>!c.current&&!c.plan&&!c.official)
  return (empty?'':`<article class="overview"><h2>Выполнение плана</h2><small>${summary}</small><div class="grid">${grid}</div>
- <p>${cards.some(c=>!c.current||!c.plan)?'Прочерк означает, что данных по команде недостаточно.':'К срезу добавлены полные дневные отчёты после него. Если среза нет, учтены только полные отчёты.'}</p></article>`)+
+ <p>${cards.some(c=>!c.current||!c.plan)?'Прочерк означает, что данных по команде недостаточно.':'В итог включены полные отчёты после среза. Без среза учтены все полные отчёты.'}</p></article>`)+
  `<h2 class="people">Команда · ${cards.length}</h2>`+
  cards.map((c,i)=>{
   const initials=String(c.name??'').trim().split(/\s+/).slice(0,2).map(w=>w[0]||'').join('')
@@ -109,6 +109,8 @@ if(typeof document!=='undefined'){
  const localMonth=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Samarkand',year:'numeric',month:'2-digit'}).format(new Date())
  let expireTimer
  let data,tab='kpi',idx=-1,request,month=localMonth(),day
+ const initial=new URLSearchParams(window.location?.search||'').get('month')
+ if(initial==='2026-12'&&initial<=month)month=initial
  function draw(){
   main.innerHTML=render(data,tab,idx)
   window.scrollTo(0,0)
@@ -132,12 +134,15 @@ if(typeof document!=='undefined'){
    const report=await response.json()
    if(request!==op)return
    if(!report.ok||report.month!==month||!['HOSTESS','OBSERVER','ADMIN'].includes(report.role)||report.role!==report.line?.role||!Array.isArray(report.cards))throw Error()
+   if(!report.extra&&report.role==='ADMIN')throw Error()
    data=report
    clearTimeout(expireTimer)
+   const signedAt=Number(new URLSearchParams(tg.initData).get('auth_date'))*1000
+   const lifetime=signedAt?Math.min(600000,Math.max(0,signedAt+600000-Date.now())):600000
    expireTimer=setTimeout(()=>{
     data=null
     main.innerHTML='<article>Время просмотра истекло. Откройте кабинет заново через Telegram.</article>'
-   },600000)
+   },lifetime)
    idx=previous?data.cards.findIndex(c=>c.code===previous):-1
    draw()
   }catch{
