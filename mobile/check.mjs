@@ -17,6 +17,37 @@ assert.match(render(d,'line'),/короче 4/)
 assert.match(render(d,'history',0),/30.12/)
 assert.match(render(d,'salary',0),/Не все пороги/)
 assert.match(render({...d,role:'HOSTESS'},'salary'),/После удержаний/)
+const gross={cut:'2026-12-29',gross:500,deductions:50,net:450,incomplete:false}
+const previousPay={...gross,cut:'2026-12-22',gross:333,net:283}
+const two={...d,cards:[profile,{...profile,code:'D2',name:'Демо 2'}],extra:{
+ D1:{...details.D1,pay:[previousPay,gross]},
+ D2:{...details.D1,daily:[{day:'2026-12-30',...count}],pay:[{...gross,incomplete:true}]}
+}}
+const payHtml=render(two,'salary')
+assert.match(payHtml,/По сотрудникам/)
+assert.match(payHtml,/2 из 2/)
+assert.match(payHtml,/>900</)
+assert.match(payHtml,/Проверьте пороги/)
+assert.doesNotMatch(payHtml,/283|1183|<x>|Выберите сотрудника/)
+const mixed=render({...two,extra:{...two.extra,D2:{pay:[previousPay]}}},'salary')
+assert.match(mixed,/1 из 2/)
+assert.doesNotMatch(mixed,/283|733|900/)
+assert.match(render({...two,month:'2027-01'},'salary'),/Расчёта за этот месяц пока нет/)
+const daysHtml=render(two,'history')
+assert.match(daysHtml,/29\.12 · Учтено 2 из 2/)
+assert.match(daysHtml,/30\.12 · Учтено 1 из 2/)
+assert.match(daysHtml,/Часы<\/small>13</)
+assert.match(daysHtml,/Часы<\/small>6,5</)
+assert.doesNotMatch(daysHtml,/Выберите сотрудника|<x>|NaN/)
+for(const role of ['OBSERVER','HOSTESS']){
+ for(const t of ['history','salary'])assert.doesNotMatch(render({...two,role},t),/По сотрудникам|Учтено|Проверьте пороги|>900</)
+}
+const coverage=render({...two,line:{...line,summary:{total:8,recorded:1,opened:0,late:0,finished:0},staff:[{recorded:false,name:'Нет отметки'},{recorded:true,name:'С отметкой',videoStart:'10:30'}]}},'line')
+assert.match(coverage,/Неполные данные<\/span><span>1</)
+assert.match(coverage,/Нет записи<\/span><span>7</)
+assert.match(coverage,/Есть видео, нет геолокации/)
+assert.ok(coverage.indexOf('С отметкой')<coverage.indexOf('Нет отметки'))
+console.log('OK · team history, same-date salary, partial coverage and private views')
 for(const tab of ['kpi','salary','line','history'])assert.doesNotMatch(render({...d,role:'OBSERVER'},tab,0),/Зарплата|После удержаний|Неполные отчёты|Дневные отчёты|Пороги и YAP/)
 assert.match(render({...d,month:'2027-01',cards:[{...profile,plan:null,current:null,official:null}]}),/Декабрь 2026/)
 assert.doesNotMatch(render({...d,role:'HOSTESS',cards:[{...profile,plan:null,current:null,official:null}]}),/Итого по полным|NaN/)
@@ -76,8 +107,26 @@ for(const role of ['ADMIN','HOSTESS','OBSERVER']){
   assert.match(main.innerHTML,/После удержаний/)
   await click({tab:'history'})
   assert.match(main.innerHTML,/Дневные отчёты/)
+  if(role==='ADMIN'){
+   main.onchange({target:{id:'person',value:'-1'}})
+   assert.match(main.innerHTML,/Учтено 1 из 1/)
+   await click({person:'0'})
+   assert.match(main.innerHTML,/Дневные отчёты/)
+   await click({tab:'salary'})
+   await click({person:'-1'})
+   assert.match(main.innerHTML,/По сотрудникам/)
+   await click({person:'0'})
+   assert.match(main.innerHTML,/Пороги и YAP/)
+  }
  }
  await click({tab:'line'})
+ if(role==='ADMIN'){
+  await click({day:'1'})
+  assert.equal(seen.length,2)
+  await click({day:'-1'})
+  assert.deepEqual(seen.pop(),{month:'2026-12',date:'2026-12-30'})
+  assert.match(main.innerHTML,/value="2026-12-30"/)
+ }
  main.onchange({target:{id:'line',validity:{valid:true},value:'2026-12-25'}})
  await tick()
  assert.match(main.innerHTML,/value="2026-12-25"/)
