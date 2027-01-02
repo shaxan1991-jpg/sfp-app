@@ -98,6 +98,30 @@ for(const role of ['HOSTESS','OBSERVER']){
  assert.doesNotMatch(render({...demo,role}),/data-rank|LE по темпу|data-current/)
 }
 console.log('OK · KPI ranking, ties, no plan, monthly pace, separate payroll forecast')
+const monthDays=(month,n)=>Array.from({length:n},(_,i)=>({date:month+'-'+String(i+1).padStart(2,'0'),total:4,recorded:0,opened:0,finished:0,late:0,noFinish:0,shortVideo:0,staticGeo:0}))
+const december=monthDays('2026-12',31)
+Object.assign(december[26],{recorded:4,opened:3,late:1,finished:3,noFinish:1,shortVideo:1,staticGeo:2})
+const calendarUI=render({...d,calendar:december},'line')
+assert.equal((calendarUI.match(/data-date=/g)||[]).length,31)
+assert.match(calendarUI,/Финиш без полного открытия<\/span><span>1</)
+assert.match(calendarUI,/Неполное открытие<\/span><span>1</)
+assert.match(calendarUI,/data-date="2026-12-27"[^>]*class="review"/)
+assert.match(calendarUI,/data-date="2026-12-30"[^>]*aria-pressed="true"/)
+assert.match(calendarUI,/Всего записей<\/span><span>4</)
+assert.match(calendarUI,/Статичная геолокация<\/span><span>2</)
+const unclosed={...d,calendar:december,line:{...line,staff:[{recorded:true,opened:true,finished:false}]}}
+assert.match(render(unclosed,'line'),/Нет отметки финиша/)
+assert.doesNotMatch(render({...unclosed,today:line.date},'line'),/Нет отметки финиша/)
+assert.match(render({...d,calendar:december.map((s,i)=>i===26?{...s,finished:4}:s)},'line'),/Не удалось сверить календарь/)
+const januaryUI=render({...january,today:'2027-01-02',line:{...line,date:'2027-01-02'},calendar:monthDays('2027-01',2)},'line')
+assert.equal((januaryUI.match(/data-date=/g)||[]).length,2)
+assert.equal((januaryUI.match(/class="future"/g)||[]).length,29)
+assert.match(januaryUI,/пока нет записей о сменах/)
+assert.doesNotMatch(januaryUI,/data-date="2027-01-03"/)
+assert.match(render({...d,calendar:december.slice(1)},'line'),/Не удалось сверить календарь/)
+for(const role of ['OBSERVER','HOSTESS'])assert.doesNotMatch(render({...d,calendar:december,role},'line'),/data-date=|Смены за месяц/)
+assert.equal((render({...d,month:'2028-02',today:'2028-03-15',line:{...line,date:'2028-02-29'},calendar:monthDays('2028-02',29)},'line').match(/data-date=/g)||[]).length,29)
+console.log('OK · monthly shifts, partial openings, finish counts, dates, leap year and roles')
 const url='https://example.invalid',origin='https://sfp-samarkand-telegram-test.shaxan-1312.chatgpt.site'
 const req=(body,init='bad',from=origin)=>new Request(url,{method:'POST',headers:{origin:from,'x-sfp-init':init,'content-type':'application/json'},body:JSON.stringify(body)})
 const db={bot:()=>1234567,read:()=>{throw Error('unexpected read')}}
@@ -126,7 +150,7 @@ console.log('OK · mobile dashboard, roles, dates and request validation')
 
 // Run the actual navigation handlers against synthetic Telegram and API responses.
 for(const role of ['ADMIN','HOSTESS','OBSERVER']){
- const main={},refresh={},seen=[]
+ const scrolled=[],main={querySelector:id=>({scrollIntoView(){scrolled.push(id)}})},refresh={},seen=[]
  globalThis.window={Telegram:{WebApp:{initData:'example',ready(){},expand(){}}},scrollTo(){},addEventListener(name,fn){this[name]=fn}}
  globalThis.document={querySelector:s=>s==='main'?main:refresh}
  globalThis.fetch=async(url,opts)=>{
@@ -135,7 +159,7 @@ for(const role of ['ADMIN','HOSTESS','OBSERVER']){
   assert.equal(opts.headers['x-sfp-init'],'example')
   const jan=req.month==='2027-01'
   const card=jan?{...profile,plan:null,official:null,group:null,current:null}:profile
-  return Response.json({...d,ok:true,month:req.month,cards:[card],role,line:{...line,role,date:req.date||(jan?'2027-01-02':'2026-12-31')}})
+  return Response.json({...d,ok:true,month:req.month,cards:[card],role,calendar:jan?monthDays('2027-01',2):december,line:{...line,role,date:req.date||(jan?'2027-01-02':'2026-12-31')}})
  }
  const tick=()=>new Promise(r=>setImmediate(r))
  const click=async dataset=>{main.onclick({target:{closest:()=>({dataset})}});await tick()}
@@ -182,6 +206,14 @@ for(const role of ['ADMIN','HOSTESS','OBSERVER']){
   await click({day:'-1'})
   assert.deepEqual(seen.pop(),{month:'2026-12',date:'2026-12-30'})
   assert.match(main.innerHTML,/value="2026-12-30"/)
+  await click({date:'2027-01-01'})
+  assert.equal(seen.length,2)
+  await click({date:'2026-12-27'})
+  assert.deepEqual(seen.pop(),{month:'2026-12',date:'2026-12-27'})
+  assert.match(main.innerHTML,/value="2026-12-27"/)
+  assert.equal(scrolled.at(-1),'#shift-day')
+  await click({calendar:'1'})
+  assert.equal(scrolled.at(-1),'#calendar')
  }
  main.onchange({target:{id:'line',validity:{valid:true},value:'2026-12-25'}})
  await tick()
