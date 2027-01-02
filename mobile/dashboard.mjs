@@ -83,12 +83,13 @@ export function render(data,tab='kpi',idx=-1){
  const c=cards[solo?0:idx],x=privateView&&c?data.extra?.[c.code]:null
  const tabs={kpi:solo?'Мои KPI':'Команда',...(privateView?{history:'История',salary:'Зарплата'}:{}),line:'Смены'}
  if(!(tab in tabs))tab='kpi'
- const prev=m>'2000-01',next=m<today.slice(0,7)
+ const prev=m>(data.manage?'2026-12':'2000-01'),next=m<today.slice(0,7)
  let html=`<div class="rail"><button data-step="-1" aria-label="Прошлый месяц" ${prev?'':'disabled'}>‹</button><strong>${title(m)}</strong><button data-step="1" aria-label="Следующий месяц" ${next?'':'disabled'}>›</button></div>
  <nav>${Object.entries(tabs).map(([id,label])=>`<button data-tab="${id}" aria-pressed="${tab===id}">${label}</button>`).join('')}</nav>
  <p>${{ADMIN:'Координатор',HOSTESS:'Сотрудник',OBSERVER:'Наблюдатель'}[role]}</p>`
  if(tab==='line')return html+shifts(data.line,m,today)
  if(!cards.length)return html+'<article>За этот месяц нет карточек.</article>'
+ if(data.manage&&role==='ADMIN'&&m>='2026-12'&&cards.every(v=>!v.plan))html+='<button data-mode="plans" class="primary">Создать месяц · '+title(m)+'</button>'
  if(cards.every(v=>!v.plan))html+=`<article><p>За этот месяц нет планов.</p>${prev?'<button class="primary" data-step="-1">'+title(shiftMonth(m,-1))+'</button>':''}</article>`
  if(!solo&&!c&&tab==='kpi')return html+overview(cards)
  if(!solo){
@@ -102,6 +103,68 @@ export function render(data,tab='kpi',idx=-1){
  return html+(x?(tab==='history'?history(x):salary(x)):'<p>Нет данных.</p>')
 }
 
+const forms={plans:'Планы на месяц',official:'Официальный срез',thresholds:'Пороги и YAP',roster:'Состав команды',add:'Новый сотрудник',archive:'В архив',restore:'Восстановить'}
+const cols=kind=>kind==='thresholds'?['GT %','TG %','Звонки %','YAP']:['ECC','Meet','EA','Часы']
+function previousFor(data,c,kind,date){
+ const x=data.extra[c.code]
+ const obj=kind==='plans'?c.plan:kind==='official'?x.cuts.find(r=>r.day===date):x.thresholds
+ return (kind==='thresholds'?['gt','tg','calls','yap']:keys).map(k=>obj?.[k]??'')
+}
+export function parseCells(values,kind,date){
+ if(values.length!==4)throw Error('В строке нужны четыре значения.')
+ return values.map((v,i)=>{
+  const s=String(v).trim().replace(',','.')
+  const n=Number(s)
+  const max=kind==='thresholds'&&i<3?100:kind!=='thresholds'&&i===3?Number(date.slice(8))*24:999999
+  if(!/^\d{1,6}(?:\.\d{1,6})?$/.test(s)||n>max||kind==='plans'&&!n||
+   ((kind==='thresholds'?i===3:i<3)&&!Number.isInteger(n)))throw Error('Проверьте поле «'+cols(kind)[i]+'».')
+  return n
+ })
+}
+export function pasteRows(text,team,kind,date){
+ const parsed=new Map()
+ for(const line of text.trim().split(/\r?\n/)){
+  if(!line.trim())continue
+  const a=line.trim().split(/[\s;]+/),raw=a.slice(0,-4).join(' ').toLowerCase()
+  const matches=team.filter(c=>[c.code,c.name].some(v=>v.trim().replace(/\s+/g,' ').toLowerCase()===raw))
+  if(matches.length!==1)throw Error('Проверьте код или полное имя сотрудника и четыре значения в каждой строке.')
+  const c=matches[0]
+  if(parsed.has(c.code))throw Error('Сотрудник повторяется в списке.')
+  parsed.set(c.code,parseCells(a.slice(-4),kind,date))
+ }
+ if(!parsed.size)throw Error('Вставьте строки с показателями.')
+ return parsed
+}
+function manageButton(data){
+ const m=data.manage
+ if(data.role!=='ADMIN'||!m)return ''
+ return `<div class="managebar"><span><small>Google · ${esc(m.checked||'нет проверки')}</small>${m.sync?.conflicts?'<br><small class="gold">Расхождений · '+fmt(m.sync.conflicts)+'</small>':''}</span><button data-mode="menu">Управление</button></div>`
+}
+function editor(data,kind,date){
+ const {manage:m,month,cards}=data
+ const back=kind==='menu'?'home':'menu'
+ const top=`<div class="row"><button data-mode="${back}">Назад</button><b>${title(month)}</b></div><h1>${forms[kind]||'Управление'}</h1>`
+ if(kind==='menu')return top+(month!==data.today.slice(0,7)?'<button class="primary" data-now>Планы · '+title(data.today.slice(0,7))+'</button>':'')+`<p>Изменения сохраняются в SFP 2.0. Исходная таблица Google остаётся без изменений.</p>`+
+ ['plans','official','thresholds','roster'].map((key,i)=>`<button class="item" data-mode="${key}"><span class="person">${key==='plans'&&!cards.some(c=>c.plan)?'Создать месяц':forms[key]}<small>${['ECC, Meet, EA и часы','Фактические итоги по выбранную дату','GT, TG, звонки и YAP','Добавление, архив и восстановление'][i]}</small></span></button>`).join('')+
+ `<article><h2>Обмен с Google</h2><p>Последняя проверка · ${esc(m.checked||'нет данных')}</p><p>Проверено строк · ${fmt(m.sync?.checked)}<br>Изменено · ${fmt(m.sync?.changed)}<br>Расхождений · ${fmt(m.sync?.conflicts)}</p>${m.edited?'<p>Ручные изменения · '+esc(m.edited)+'</p>':''}</article>`
+ if(kind==='roster')return top+`<button class="primary" data-mode="add">Добавить сотрудника</button><p>Архив действует с текущего месяца. История, планы и привязки сохраняются.</p>`+
+ m.team.map(p=>`<article><b>${esc(p.name)}</b><p>${esc(p.code)} · ${esc(p.team)} · ${esc(p.grade)}${p.pending?' · Без привязки Telegram':''}${p.archived?' · В архиве':''}</p><button data-state="${esc(p.code)}">${p.archived?'Восстановить':'В архив'}</button></article>`).join('')
+ if(kind==='add')return top+`<article><label>Фамилия и имя<input id="nm" type="text" maxlength="80" autocomplete="off"></label><label>Команда<select id="team"><option>IQOS</option><option>B&amp;B</option></select></label><label>Грейд<select id="grade"><option>Базовый</option><option>Уверенный</option><option>Мастер</option></select></label><p>Карточка появится с ${stamp(data.today)}. Доступ в Telegram и приглашение не выдаются.</p></article>`+checkBar
+ if(!cards.length)return top+'<p>За этот месяц нет сотрудников.</p>'
+ const target=kind==='official'?date:last(month)
+ let body=top
+ if(kind==='official')body+=`<label class="row">Дата среза<input type="date" id="cut" min="${month}-01" max="${month===data.today.slice(0,7)?data.today:last(month)}" value="${esc(date)}"></label><p>Итоги с начала месяца включительно. Проверьте дату перед вводом.</p>`
+ if(kind==='plans'&&m.team.some(p=>p.prior))body+='<button class="all" data-copy>Заполнить пустые планы из прошлого месяца</button>'
+ if(kind==='thresholds')body+='<p>Сначала задайте планы. Проценты вводите без знака %.</p>'
+ body+=`<details><summary>Вставить сразу несколько строк</summary><p>Код или полное имя, затем ${cols(kind).join(' · ')}. По одному сотруднику в строке.</p><textarea id="bulk" rows="4" placeholder="${esc(cards[0].code)} ${kind==='thresholds'?'85 40 60 1':'300 60 10 120'}"></textarea><button data-fill>Перенести в поля</button><p id="pasteInfo" role="status"></p></details>`
+ body+=cards.map((c,i)=>{
+  const v=previousFor(data,c,kind,target)
+  return `<article data-i="${i}"><strong>${esc(c.name)}</strong> · ${esc(c.code)}<div class="fields">${cols(kind).map((label,j)=>`<label>${label}<input inputmode="decimal" type="text" value="${esc(v[j])}" maxlength="13"></label>`).join('')}</div></article>`
+ }).join('')
+ return body+checkBar
+}
+const checkBar='<div class="confirmbar"><p role="alert" class="gold" id="problem"></p><button class="primary" data-preview>Проверить изменения</button></div>'
+
 if(typeof document!=='undefined'){
  const tg=window.Telegram?.WebApp,main=document.querySelector('main')
  tg?.ready()
@@ -111,8 +174,94 @@ if(typeof document!=='undefined'){
  let data,tab='kpi',idx=-1,request,month=localMonth(),day
  const initial=new URLSearchParams(window.location?.search||'').get('month')
  if(initial==='2026-12'&&initial<=month)month=initial
+ let mode='',cut='',pending=null,saving=false,notice=''
+ const pick=selector=>main.querySelector(selector)
+ const allRows=()=>Array.from(main.querySelectorAll('article[data-i]'))
+ const cells=row=>Array.from(row.querySelectorAll('input'))
+ function openEditor(next){
+  mode=next==='home'?'':next
+  pending=null
+  cut=month===data.today.slice(0,7)?data.today:last(month)
+  draw()
+ }
+ function showPreview(change,summary){
+  pending={...change,rev:data.manage.rev,month}
+  pick('#panel').hidden=true
+  pick('#confirm').innerHTML=`<h1>Проверка</h1><article><h2>${forms[change.kind]}</h2>${summary}</article><p class="gold" id="trouble" role="alert"></p><button data-apply class="primary">Подтвердить и сохранить</button><button class="all" data-cancel>Вернуться без сохранения</button>`
+  window.scrollTo(0,0)
+ }
+ function prepare(){
+  if(mode==='add'){
+   const name=pick('#nm').value.trim(),team=pick('#team').value,grade=pick('#grade').value
+   if(name.length<2||/[<>]/.test(name))throw Error('Введите фамилию и имя.')
+   return showPreview({kind:mode,name,team,grade},`<p>${esc(name)} · ${esc(team)} · ${esc(grade)}</p><p>С ${stamp(data.today)}, без доступа к боту.</p>`)
+  }
+  if(pick('#bulk')?.value.trim())throw Error('Сначала нажмите «Перенести в поля».')
+  const rows=[],messages=[]
+  for(const el of allRows()){
+   const c=data.cards[+el.dataset.i],raw=cells(el).map(e=>e.value.trim()),prev=previousFor(data,c,mode,cut)
+   if(raw.every((s,i)=>s===String(prev[i])))continue
+   try{
+    const values=parseCells(raw,mode,mode==='official'?cut:last(month))
+    if(mode==='thresholds'&&!c.plan)throw Error('Сначала укажите план.')
+    rows.push({code:c.code,values})
+    messages.push(`<hr><b>${esc(c.name)}</b><p>Было · ${prev.map(fmt).join(' / ')}</p><p class="mint">Станет · ${values.map(fmt).join(' / ')}</p>`)
+   }catch(e){throw Error(c.name+' · '+e.message)}
+  }
+  if(!rows.length)throw Error('Нет изменений для сохранения.')
+  showPreview({kind:mode,rows,...(mode==='official'?{date:cut}:{})},`<p>${mode==='official'?stamp(cut):title(month)} · Строк для записи · ${rows.length}</p><p>${cols(mode).join(' / ')}</p>`+messages.join(''))
+ }
+ async function save(){
+  if(!pending||saving)return
+  saving=true
+  const body=JSON.stringify(pending),btn=pick('[data-apply]'),cancel=pick('[data-cancel]'),error=pick('#trouble')
+  btn.disabled=cancel.disabled=true;btn.textContent='Сохранение…'
+  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),16000)
+  try{
+   const r=await fetch(endpoint,{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',signal:ctrl.signal,headers:{'content-type':'application/json','x-sfp-init':tg.initData},body})
+   const a=await r.json()
+   if(!data)return
+   if(!r.ok||!a.ok){
+    error.textContent=({401:'Сеанс истёк. Откройте кабинет через Telegram заново.',403:'Нет доступа.',409:'Данные изменились. Нажмите кнопку обновления и повторите ввод.',422:a.error==='duplicate'?'Сотрудник с таким именем уже есть.':'Проверьте значения, месяц и дату среза.'})[r.status]||'Проверьте результат через обновление.'
+    return
+   }
+   notice='Сохранено · '+forms[pending.kind]
+   if(['add','archive','restore'].includes(pending.kind)){month=data.today.slice(0,7);day=undefined}
+   mode='';pending=null;tab='kpi';idx=-1
+   await refresh()
+  }catch{error.textContent='Не удалось подтвердить запись. Обновите кабинет перед повтором.'}
+  finally{clearTimeout(timer);saving=false;cancel.disabled=false;btn.textContent='Подтвердить и сохранить'}
+ }
+ function manageClick(b){
+  if(b.hasAttribute('data-now')){month=data.today.slice(0,7);day=undefined;mode='plans';cut=data.today;pending=null;refresh();return}
+  if(b.dataset.mode!==undefined)return openEditor(b.dataset.mode)
+  if(b.dataset.state){
+   const p=data.manage.team.find(x=>x.code===b.dataset.state)
+   return showPreview({kind:p.archived?'restore':'archive',code:p.code},`<p>${esc(p.name)} · ${esc(p.code)}</p><p>История и права Telegram сохранятся.</p>`)
+  }
+  if(b.hasAttribute('data-cancel')){pending=null;pick('#confirm').innerHTML='';pick('#panel').hidden=false;return}
+  if(b.hasAttribute('data-apply'))return save()
+  try{
+   if(b.hasAttribute('data-preview'))return prepare()
+   const paste=b.hasAttribute('data-fill')
+   const parsed=paste?pasteRows(pick('#bulk').value,data.cards,mode,mode==='official'?cut:last(month)):null
+   let count=0
+   for(const el of allRows()){
+    const c=data.cards[+el.dataset.i],inputs=cells(el)
+    const vals=paste?parsed.get(c.code):inputs.every(x=>!x.value.trim())&&data.manage.team.find(p=>p.code===c.code)?.prior
+    if(vals){inputs.forEach((x,j)=>x.value=vals[j]);count++}
+   }
+   if(paste)pick('#bulk').value=''
+   const msg='Заполнено строк · '+count+'. Проверьте значения перед сохранением.'
+   if(paste)pick('#pasteInfo').textContent=msg
+   else b.textContent=msg
+  }catch(e){pick(b.hasAttribute('data-fill')?'#pasteInfo':'#problem').textContent=e.message}
+ }
+
  function draw(){
-  main.innerHTML=render(data,tab,idx)
+  main.innerHTML=mode?'<section id="panel">'+editor(data,mode,cut)+'</section><section id="confirm"></section>':
+    (notice?'<p class="mint" role="status">'+esc(notice)+'</p>':'')+manageButton(data)+render(data,tab,idx)
+  notice=''
   window.scrollTo(0,0)
  }
  async function refresh(){
@@ -135,12 +284,13 @@ if(typeof document!=='undefined'){
    if(request!==op)return
    if(!report.ok||report.month!==month||!['HOSTESS','OBSERVER','ADMIN'].includes(report.role)||report.role!==report.line?.role||!Array.isArray(report.cards))throw Error()
    if(!report.extra&&report.role==='ADMIN')throw Error()
+   if(report.role!=='ADMIN'||!report.manage)mode=''
    data=report
    clearTimeout(expireTimer)
    const signedAt=Number(new URLSearchParams(tg.initData).get('auth_date'))*1000
    const lifetime=signedAt?Math.min(600000,Math.max(0,signedAt+600000-Date.now())):600000
    expireTimer=setTimeout(()=>{
-    data=null
+    data=null;pending=null;mode=""
     main.innerHTML='<article>Время просмотра истекло. Откройте кабинет заново через Telegram.</article>'
    },lifetime)
    idx=previous?data.cards.findIndex(c=>c.code===previous):-1
@@ -149,10 +299,11 @@ if(typeof document!=='undefined'){
    if(request===op){data=null;main.innerHTML='<article>Не удалось загрузить данные. Нажмите ↻, чтобы повторить.</article>'}
   }finally{clearTimeout(timer)}
  }
- document.querySelector('#refresh').onclick=refresh
+ document.querySelector('#refresh').onclick=()=>{if(!saving){mode='';pending=null;refresh()}}
  main.onclick=e=>{
   const b=e.target.closest('button')
-  if(!b||!data||b.disabled)return
+  if(!b||!data||b.disabled||saving)return
+  if(data.manage&&data.role==='ADMIN'&&(mode||b.dataset.mode!==undefined))return manageClick(b)
   if(b.dataset.step){
    month=shiftMonth(month,Number(b.dataset.step));day=undefined
    refresh();return
@@ -166,6 +317,11 @@ if(typeof document!=='undefined'){
  }
  main.onchange=e=>{
   if(!data)return
+  if(e.target.id==='cut'){
+   if(!e.target.validity.valid||!e.target.value){e.target.value=cut;return}
+   if((allRows().some(el=>cells(el).some(x=>x.value!==x.defaultValue))||pick('#bulk').value.trim())&&!window.confirm('Сменить дату и очистить несохранённый ввод?')){e.target.value=cut;return}
+   cut=e.target.value;draw();return
+  }
   if(e.target.id==='person'){
    idx=Number(e.target.value)
    if(idx===-1)tab='kpi'
@@ -173,7 +329,8 @@ if(typeof document!=='undefined'){
   }
   if(e.target.id==='line'&&e.target.validity.valid&&e.target.value){day=e.target.value;refresh()}
  }
- window.addEventListener('pagehide',()=>{clearTimeout(expireTimer);request?.abort();request=null;data=null;main.textContent=''})
+ window.addEventListener('pagehide',()=>{clearTimeout(expireTimer);request?.abort();request=null;data=null;pending=null;mode="";main.textContent=''})
  window.addEventListener('pageshow',e=>{if(e.persisted)refresh()})
  refresh()
 }
+
