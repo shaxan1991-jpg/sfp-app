@@ -20,7 +20,7 @@ assert.match(render({...d,role:'HOSTESS'},'salary'),/После удержани
 for(const tab of ['kpi','salary','line','history'])assert.doesNotMatch(render({...d,role:'OBSERVER'},tab,0),/Зарплата|После удержаний|Неполные отчёты|Дневные отчёты|Пороги и YAP/)
 assert.match(render({...d,month:'2027-01',cards:[{...profile,plan:null,current:null,official:null}]}),/Декабрь 2026/)
 assert.doesNotMatch(render({...d,role:'HOSTESS',cards:[{...profile,plan:null,current:null,official:null}]}),/Итого по полным|NaN/)
-const url='https://example.invalid',origin='https://shaxan1991-jpg.github.io'
+const url='https://example.invalid',origin='https://sfp-samarkand-telegram-test.shaxan-1312.chatgpt.site'
 const req=(body,init='bad',from=origin)=>new Request(url,{method:'POST',headers:{origin:from,'x-sfp-init':init,'content-type':'application/json'},body:JSON.stringify(body)})
 const db={bot:()=>1234567,read:()=>{throw Error('unexpected read')}}
 const query={month:d.month}
