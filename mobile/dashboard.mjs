@@ -224,16 +224,48 @@ function teamSalary(data){
   return `<button class="item" data-person="${i}"><span class="person">${esc(c.name)}<small>${p?p.incomplete?'Проверьте пороги':'После удержаний':'Нет расчёта на эту дату'}</small></span><span class="score">${p?fmt(p.net):'—'} ›</span></button>`
  }).join('')
 }
-function shifts({staff,date,summary:s},m,today,team){
+function calendarView(calendar,m,today,date){
+ const lastDay=+last(m).slice(-2),end=m===today.slice(0,7)?+today.slice(-2):lastDay
+ const fields=['total','recorded','opened','late','finished','noFinish','staticGeo','shortVideo']
+ if(!Array.isArray(calendar)||calendar.length!==end||calendar.some((s,i)=>!s||s.date!==dateOf(m,0,i+1)||
+  fields.some(k=>!Number.isSafeInteger(s[k])||s[k]<0)||s.recorded>s.total||s.opened>s.recorded||
+  s.late>s.opened||s.finished+s.noFinish>s.recorded||s.noFinish>s.opened||s.finished<s.opened-s.noFinish||
+  s.staticGeo>s.recorded||s.shortVideo>s.recorded)){
+  return '<p id="calendar" class="gold">Не удалось сверить календарь. Ниже данные за выбранный день.</p>'
+ }
+ const sum=k=>calendar.reduce((n,s)=>n+s[k],0)
+ const recorded=sum('recorded'),opened=sum('opened'),finished=sum('finished')
+ const closed=opened-sum('noFinish'),partial=recorded-opened
+ const offset=(new Date(m+'-01T00:00:00Z').getUTCDay()+6)%7
+ const days=Array.from({length:lastDay},(_,i)=>{
+  const s=calendar[i],day=i+1
+  if(!s)return `<span class="future">${day}</span>`
+  const attention=s.late||s.recorded>s.opened||s.staticGeo||s.shortVideo||(s.date<today&&s.noFinish)
+  const label=s.recorded?'Открыли '+s.opened+' из '+s.total+(attention?'. Есть отметки для проверки':''):'Нет записей'
+  return `<button data-date="${s.date}" aria-label="${stamp(s.date)}. ${label}" aria-pressed="${s.date===date}" class="${attention?'review':s.recorded?'has':'empty'}">${day}<small>${s.recorded?s.opened:'—'}${attention?'!':''}</small></button>`
+ }).join('')
+ return `<article class="cal" id="calendar"><h2>Смены за месяц</h2>
+ ${recorded?`<div class="calstats"><div>Открыли<b>${opened}</b></div><div>С финишем<b>${closed}</b></div><div>Опоздали<b>${sum('late')}</b></div></div>
+ <p>Дней с записями · ${calendar.filter(s=>s.recorded).length}. Открытых смен без отметки финиша · ${sum('noFinish')}.</p>`:'<p>За этот месяц пока нет записей о сменах.</p>'}
+ <div class="monthgrid">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(v=>'<small>'+v+'</small>').join('')}${'<span></span>'.repeat(offset)}${days}</div>
+ <p>Под датой — число открытых смен. Прочерк означает, что записей нет. <b class="gold">!</b> — есть отметки для проверки.</p>
+ ${recorded?`<details><summary>Проверка отметок за месяц</summary>
+ ${row('Всего записей',recorded)}${row('Неполное открытие',partial)}
+ ${row('Все отметки финиша',finished)}${row('Финиш без полного открытия',finished-closed)}
+ ${row('Статичная геолокация',sum('staticGeo'))}${row('Видео короче 4 секунд',sum('shortVideo'))}
+ <p>В число смен с финишем входят только смены с геолокацией и видео на старте. Одна смена может попасть в несколько категорий.</p></details>`:''}</article>`
+}
+function shifts({staff,date,summary:s},m,today,team,calendar){
  const max=m===today.slice(0,7)?today:last(m),recorded=s.recorded??staff.filter(r=>r.recorded).length
  const step=(offset,label)=>`<button data-day="${offset}" ${(offset<0?date<=m+'-01':date>=max)?'disabled':''}>${label}</button>`
  const list=team?[...staff].sort((a,b)=>Number(b.recorded)-Number(a.recorded)):staff
- return `<article><label class="row">День смены <input type="date" id="line" min="${m}-01" max="${max}" value="${esc(date)}"></label>
+ return (team?calendarView(calendar,m,today,date):'')+`<article id="shift-day">
+ ${team?'<button class="all" data-calendar="1">↑ К календарю</button>':''}<label class="row">День смены <input type="date" id="line" min="${m}-01" max="${max}" value="${esc(date)}"></label>
  ${team?'<div class="day-nav">'+step(-1,'‹ На день назад')+step(1,'На день вперёд ›')+'</div>':''}
- ${row('Открыли смену',fmt(s.opened)+' из '+fmt(s.total))}${team?row('Неполные данные',fmt(recorded-s.opened),recorded>s.opened?'gold':'')+row('Нет записи',fmt(s.total-recorded)):''}${row('Опоздали',fmt(s.late))}${row('Завершили',fmt(s.finished))}
+ ${row('Открыли смену',fmt(s.opened)+' из '+fmt(s.total))}${team?row('Неполные данные',fmt(recorded-s.opened),recorded>s.opened?'gold':'')+row('Нет записи',fmt(s.total-recorded)):''}${row('Опоздали',fmt(s.late))}${row(team?'Есть отметка финиша':'Завершили',fmt(s.finished))}
  ${team?'<p>Для открытия нужны геолокация и видео. Отсутствие записи не подтверждает невыход.</p>':''}</article>`+
  list.map(r=>`<article><h2>${esc(r.name)}</h2>${r.recorded?
- row('Статус',r.finished&&r.opened?'Смена завершена':r.opened?'Смена открыта':'Неполные данные',r.opened?'mint':'gold')+
+ row('Статус',r.finished&&r.opened?'Смена завершена':r.opened?(team&&date<today?'Нет отметки финиша':'Смена открыта'):'Неполные данные',r.opened&&(!team||r.finished||date===today)?'mint':'gold')+
  (team&&!r.opened?'<p class="gold">'+(r.videoStart?'Есть видео, нет геолокации':r.geoStart?'Есть геолокация, нет видео':'Нет геолокации и видео')+'</p>':'')+
  row('Геолокация',esc(r.geoStart))+row('Видео',esc(r.videoStart))+
  (r.staticGeo?'<p class="gold">Статичная геолокация</p>':'')+
@@ -251,7 +283,7 @@ export function render(data,tab='kpi',idx=-1,metric='ecc'){
  let html=`<div class="rail"><button data-step="-1" aria-label="Прошлый месяц" ${prev?'':'disabled'}>‹</button><strong>${title(m)}</strong><button data-step="1" aria-label="Следующий месяц" ${next?'':'disabled'}>›</button></div>
  <nav>${Object.entries(tabs).map(([id,label])=>`<button data-tab="${id}" aria-pressed="${tab===id}">${label}</button>`).join('')}</nav>
  <p>${{ADMIN:'Координатор',HOSTESS:'Сотрудник',OBSERVER:'Наблюдатель'}[role]}</p>`
- if(tab==='line')return html+shifts(data.line,m,today,role==='ADMIN')
+ if(tab==='line')return html+shifts(data.line,m,today,role==='ADMIN',data.calendar)
  if(!cards.length)return html+'<article>За этот месяц нет карточек.</article>'
  if(role==='ADMIN'&&!c&&tab==='kpi'){
   if(m!==today.slice(0,7))html+='<button class="all" data-current="1">Текущий месяц · '+title(today.slice(0,7))+'</button>'
@@ -431,7 +463,7 @@ if(typeof document!=='undefined'){
   notice=''
   if(!keepPosition)window.scrollTo(0,0)
  }
- async function refresh(){
+ async function refresh(focusDay=false){
   request?.abort()
   const op=request=new AbortController()
   const timer=setTimeout(()=>op.abort(),14000)
@@ -462,6 +494,7 @@ if(typeof document!=='undefined'){
    },lifetime)
    idx=previous?data.cards.findIndex(c=>c.code===previous):-1
    draw()
+   if(focusDay&&tab==='line')main.querySelector?.('#shift-day')?.scrollIntoView?.({block:'start'})
   }catch{
    if(request===op){data=null;main.innerHTML='<article>Не удалось загрузить данные. Нажмите ↻, чтобы повторить.</article>'}
   }finally{clearTimeout(timer)}
@@ -479,9 +512,19 @@ if(typeof document!=='undefined'){
    month=shiftMonth(month,Number(b.dataset.step));day=undefined
    refresh();return
   }
+  if(tab==='line'&&data.role==='ADMIN'){
+   if(b.dataset.calendar){pick('#calendar')?.scrollIntoView?.({block:'start'});return}
+   if(b.dataset.date){
+    const selected=b.dataset.date
+    if(selected.slice(0,7)!==month||selected>data.today||!data.calendar?.some(d=>d.date===selected))return
+    if(selected===data.line.date)pick('#shift-day')?.scrollIntoView?.({block:'start'})
+    else {day=selected;refresh(true)}
+    return
+   }
+  }
   if(b.dataset.day&&tab==='line'&&data.role==='ADMIN'){
    const next=dateOf(month,0,Number(data.line.date.slice(-2))+Number(b.dataset.day))
-   if(next.slice(0,7)===month&&next<=data.today){day=next;refresh()}
+   if(next.slice(0,7)===month&&next<=data.today){day=next;refresh(true)}
    return
   }
   if(b.dataset.person!==undefined)idx=Number(b.dataset.person)
@@ -502,7 +545,7 @@ if(typeof document!=='undefined'){
    idx=Number(e.target.value)
    draw()
   }
-  if(e.target.id==='line'&&e.target.validity.valid&&e.target.value){day=e.target.value;refresh()}
+  if(e.target.id==='line'&&e.target.validity.valid&&e.target.value){day=e.target.value;refresh(true)}
  }
  window.addEventListener('pagehide',()=>{clearTimeout(expireTimer);request?.abort();request=null;data=null;pending=null;mode="";main.textContent=''})
  window.addEventListener('pageshow',e=>{if(e.persisted)refresh()})
