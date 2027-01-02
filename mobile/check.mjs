@@ -86,3 +86,80 @@ for(const role of ['ADMIN','HOSTESS','OBSERVER']){
  window.pagehide()
  console.log('OK · navigation',role)
 }
+
+const {pasteRows,parseCells}=await import('./dashboard.mjs')
+const testTeam=[{name:'Пример Один',code:'E1'},{name:'Пример Два',code:'E2'}]
+const upload=pasteRows('E1\t301\t60\t11\t120,5\nПример Два 200 80 10 115',testTeam,'plans','2027-01-31')
+assert.equal(upload.size,2)
+assert.equal(upload.get('E1')[3],120.5)
+assert.throws(()=>pasteRows('E1 300 60 10 120\nE1 310 60 10 120',testTeam,'plans','2027-01-31'))
+assert.throws(()=>pasteRows('E4 300 60 10 120',testTeam,'plans','2027-01-31'))
+assert.throws(()=>parseCells([110,0,1,0],'thresholds','2026-12-31'))
+assert.throws(()=>parseCells([10,2,1,25],'official','2027-01-01'))
+assert.throws(()=>parseCells([10,2,1,''],'official','2027-01-01'))
+assert.throws(()=>parseCells([0,2,1,5],'plans','2027-01-01'))
+assert.deepEqual(parseCells([0,0,0,0],'thresholds','2027-01-01'),[0,0,0,0])
+assert.equal((await handle(req({...query,kind:'plans',rev:1,rows:[]}),db)).status,401)
+assert.equal((await handle(req({...query,kind:'delete',rev:1}),db)).status,400)
+assert.equal((await handle(req({...query,kind:'add',rev:1,role:'ADMIN'}),db)).status,400)
+assert.equal((await handle(req({...query,kind:'archive',rev:1,code:'E1'},''),db)).status,401)
+console.log('OK · bulk paste, dates, roles, validation and signed write boundary')
+
+// Exercise the same entry points as the phone with a synthetic server.
+const fields=Array.from({length:4},()=>({raw:'',defaultValue:'',get value(){return this.raw},set value(v){this.raw=String(v)}}))
+const fieldSet={dataset:{i:'0'},querySelectorAll:()=>fields}
+const nodes=new Map()
+function byId(k){if(!nodes.has(k))nodes.set(k,{value:'',innerHTML:'',textContent:''});return nodes.get(k)}
+const view={querySelector:byId,querySelectorAll:()=>[fieldSet]}
+const staff={code:'E1',name:'Демо',team:'IQOS',grade:'Мастер',prior:[300,60,10,125]}
+const writeCalls=[]
+globalThis.window={Telegram:{WebApp:{initData:'sample',ready(){},expand(){}}},location:{search:'?month=2026-12'},scrollTo(){},addEventListener(n,f){this[n]=f}}
+globalThis.document={querySelector:s=>s==='main'?view:byId(s)}
+globalThis.fetch=async(url,opts)=>{
+ const req=JSON.parse(opts.body)
+ if(req.kind){writeCalls.push(req);return Response.json({ok:true,rev:2})}
+ return Response.json({ok:true,month:req.month,today:'2027-01-02',role:'ADMIN',cards:[{...staff,plan:null}],extra:{E1:{cuts:[],daily:[],pay:[],thresholds:null}},line:{role:'ADMIN',date:'2027-01-02',staff:[]},manage:{rev:1,team:[staff]}})
+}
+const tick=()=>new Promise(r=>setImmediate(r))
+const click=async(dataset={},attr='')=>{view.onclick({target:{closest:()=>({dataset,hasAttribute:x=>x===attr})}});await tick()}
+const Real=Date
+globalThis.Date=class extends Real{constructor(...args){super(...(args.length?args:['2027-01-02T06:55:00Z']))}}
+await import('./dashboard.mjs?case=management')
+await tick()
+globalThis.Date=Real
+assert.match(view.innerHTML,/Управление/)
+await click({mode:'menu'})
+assert.match(view.innerHTML,/Планы · Январь 2027/)
+await click({},'data-now')
+assert.match(view.innerHTML,/из прошлого месяца/)
+await click({},'data-copy')
+assert.deepEqual(fields.map(x=>Number(x.value)),staff.prior)
+await click({},'data-preview')
+assert.match(byId('#confirm').innerHTML,/Подтвердить/)
+await click({},'data-cancel')
+assert.equal(writeCalls.length,0)
+await click({},'data-preview')
+await click({},'data-apply')
+assert.deepEqual(writeCalls,[{month:'2027-01',kind:'plans',rev:1,rows:[{code:'E1',values:staff.prior}]}])
+assert.match(view.innerHTML,/Сохранено/)
+await click({mode:'menu'})
+await click({mode:'roster'})
+assert.match(view.innerHTML,/Добавить сотрудника/)
+await click({state:'E1'})
+assert.match(byId('#confirm').innerHTML,/В архив/)
+await click({},'data-cancel')
+await click({mode:'add'})
+byId('#nm').value='Новый пример'
+byId('#team').value='IQOS'
+byId('#grade').value='Базовый'
+await click({},'data-preview')
+assert.match(byId('#confirm').innerHTML,/Новый пример/)
+await click({},'data-cancel')
+await click({mode:'official'})
+byId('#bulk').value='E1 11 2 1 6,5'
+await click({},'data-fill')
+await click({},'data-preview')
+assert.match(byId('#confirm').innerHTML,/02.01.2027/)
+assert.equal(writeCalls.length,1)
+window.pagehide()
+console.log('OK · employee management, copy month, paste, cancel, preview and save')
