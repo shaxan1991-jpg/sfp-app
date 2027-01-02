@@ -68,6 +68,20 @@ details .item{background:var(--bg);font-size:14px}
 .roster-list{padding:4px 12px;border-radius:16px;border:1px solid var(--edge)}
 .prevmonth{margin:8px 0 0}
 @media(max-width:365px){.analysis .person{font-size:14px}.analysis .item{padding-inline:1px}.analysis .score small{font-size:12px}}
+.cal{padding:15px 12px}.calstats,.monthgrid{display:grid;gap:4px;margin:12px 0}
+.calstats{grid-template-columns:1fr 1.1fr 1fr;text-align:center;color:var(--hint);font-size:13px}
+.calstats b{display:block;font-size:22px;color:var(--ink)}
+.calstats div+div{border-left:1px solid var(--edge)}
+.monthgrid{grid-template-columns:repeat(7,minmax(0,1fr));align-items:center;text-align:center}
+.monthgrid button,.future{padding:5px 0;font-size:15px;border-radius:11px;line-height:1.25}
+.monthgrid button{background:var(--bg);min-height:48px}
+.monthgrid .future{color:var(--hint);opacity:.5}
+.monthgrid button small{display:block;font-weight:600;font-size:13px;margin-top:2px}
+.monthgrid .has small{color:var(--mint)}.monthgrid .review small{color:var(--gold)}
+.monthgrid .empty{color:var(--hint)}.monthgrid button[aria-pressed=true]{background:#195ab8;color:#fff;border-color:var(--blue)}
+.cal details{border-top:1px solid var(--edge);margin-top:10px}.cal details .row{font-size:14px}
+#calendar,#shift-day{scroll-margin-top:10px}
+@media(max-width:365px){.cal{padding:12px 8px}.monthgrid{gap:3px}.calstats{font-size:12px}}
 </style>
 </head>
 <body>
