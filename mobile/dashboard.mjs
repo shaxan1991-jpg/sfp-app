@@ -66,11 +66,59 @@ function salary(x){
  `<details ${i?'':'open'}><summary>По ${stamp(p.cut)}</summary>${p.incomplete?'<p class="gold">Не все пороги заполнены. Сумма может измениться.</p>':''}
  ${row('До удержаний',fmt(p.gross))}${row('В том числе бонус',fmt(p.bonus))}${row('Удержания',fmt(p.deductions))}${row('Из них за YAP',fmt(p.yapFine))}${row('<b>После удержаний</b>',fmt(p.net),'mint')}</details>`).join(''):'<p>Расчёта за этот месяц пока нет.</p>'}</article>`
 }
-function shifts({staff,date,summary:s},m,today){
- return `<article><label class="row">День смены <input type="date" id="line" min="${m}-01" max="${m===today.slice(0,7)?today:last(m)}" value="${esc(date)}"></label>
- ${row('Открыли смену',fmt(s.opened)+' из '+fmt(s.total))}${row('Опоздали',fmt(s.late))}${row('Завершили',fmt(s.finished))}</article>`+
- staff.map(r=>`<article><h2>${esc(r.name)}</h2>${r.recorded?
+function teamHistory({cards,extra,month}){
+ return [['cuts','Официальные срезы','Каждая дата показывает итог с начала месяца.'],['daily','Дневные отчёты','В итог за день входят только полные отчёты.']].map(([key,label,note])=>{
+  const days=new Map()
+  cards.forEach((c,i)=>{
+   for(const r of extra?.[c.code]?.[key]||[]){
+    if(!r.day?.startsWith(month+'-'))continue
+    if(!days.has(r.day))days.set(r.day,new Map())
+    const people=days.get(r.day)
+    people.set(i,people.has(i)||!keys.every(k=>Number.isFinite(r[k]))?null:r)
+   }
+  })
+  const body=[...days.keys()].sort().reverse().map(day=>{
+   const people=days.get(day),full=[...people.values()].filter(Boolean)
+   const values=keys.map(k=>full.length?fmt(full.reduce((a,r)=>a+r[k],0)):'—')
+   const details=[...people].map(([i,r])=>`<button class="item" data-person="${i}"><span class="person">${esc(cards[i].name)}<small>${r?keys.map(k=>metrics[k]+' '+fmt(r[k])).join(' · '):'Неполные данные'}</small></span>›</button>`).join('')
+   return `<details><summary>${short(day)} · Учтено ${full.length} из ${cards.length}${people.size>full.length?'<small class="gold"> · Проверить '+(people.size-full.length)+'</small>':''}
+    <span class="daily-grid">${keys.map((k,j)=>'<span><small>'+metrics[k]+'</small>'+values[j]+'</span>').join('')}</span></summary>${details}</details>`
+  }).join('')
+  return `<article><h2>${label}</h2>${body?'<p>'+note+'</p>'+body:'<p>Записей за месяц нет.</p>'}</article>`
+ }).join('')
+}
+function teamSalary({cards,extra,month}){
+ const pay=cards.map(c=>extra?.[c.code]?.pay||[])
+ const cut=cards.flatMap((c,i)=>[c.official?.day,...pay[i].map(p=>p.cut)]).filter(d=>d?.startsWith(month+'-')).sort().at(-1)
+ const matches=pay.map(list=>{
+  const rows=list.filter(p=>p.cut===cut)
+  return cut&&rows.length===1&&['gross','deductions','net'].every(k=>Number.isFinite(rows[0][k]))?rows[0]:null
+ })
+ const rows=matches.filter(Boolean),n=rows.filter(p=>p.incomplete).length
+ const sum=k=>fmt(rows.reduce((a,p)=>a+p[k],0))
+ let html='<article class="overview"><h2>Предварительный расчёт</h2>'
+ if(rows.length){
+  html+='<p>Официальный срез по '+stamp(cut)+' · в сумах</p>'+row('Рассчитано',rows.length+' из '+cards.length)
+  if(rows.length!==cards.length)html+='<p class="gold">Показаны суммы только по доступным расчётам за эту дату.</p>'
+  if(n)html+='<p class="gold">Не все пороги заполнены. Расчётов с неполными данными · '+n+'.</p>'
+  html+=row('До удержаний',sum('gross'))+row('Удержания',sum('deductions'))+'<hr>'+row('<b>После удержаний</b>',sum('net'),'mint')
+ }else html+='<p>Расчёта '+(cut?'по '+stamp(cut):'за этот месяц')+' пока нет.</p>'
+ return html+'</article><h2 class="people">По сотрудникам</h2>'+cards.map((c,i)=>{
+  const p=matches[i]
+  return `<button class="item" data-person="${i}"><span class="person">${esc(c.name)}<small>${p?p.incomplete?'Проверьте пороги':'После удержаний':'Нет расчёта на эту дату'}</small></span><span class="score">${p?fmt(p.net):'—'} ›</span></button>`
+ }).join('')
+}
+function shifts({staff,date,summary:s},m,today,team){
+ const max=m===today.slice(0,7)?today:last(m),recorded=s.recorded??staff.filter(r=>r.recorded).length
+ const step=(offset,label)=>`<button data-day="${offset}" ${(offset<0?date<=m+'-01':date>=max)?'disabled':''}>${label}</button>`
+ const list=team?[...staff].sort((a,b)=>Number(b.recorded)-Number(a.recorded)):staff
+ return `<article><label class="row">День смены <input type="date" id="line" min="${m}-01" max="${max}" value="${esc(date)}"></label>
+ ${team?'<div class="day-nav">'+step(-1,'‹ На день назад')+step(1,'На день вперёд ›')+'</div>':''}
+ ${row('Открыли смену',fmt(s.opened)+' из '+fmt(s.total))}${team?row('Неполные данные',fmt(recorded-s.opened),recorded>s.opened?'gold':'')+row('Нет записи',fmt(s.total-recorded)):''}${row('Опоздали',fmt(s.late))}${row('Завершили',fmt(s.finished))}
+ ${team?'<p>Для открытия нужны геолокация и видео. Отсутствие записи не подтверждает невыход.</p>':''}</article>`+
+ list.map(r=>`<article><h2>${esc(r.name)}</h2>${r.recorded?
  row('Статус',r.finished&&r.opened?'Смена завершена':r.opened?'Смена открыта':'Неполные данные',r.opened?'mint':'gold')+
+ (team&&!r.opened?'<p class="gold">'+(r.videoStart?'Есть видео, нет геолокации':r.geoStart?'Есть геолокация, нет видео':'Нет геолокации и видео')+'</p>':'')+
  row('Геолокация',esc(r.geoStart))+row('Видео',esc(r.videoStart))+
  (r.staticGeo?'<p class="gold">Статичная геолокация</p>':'')+
  (r.shortVideo?'<p class="gold">Видео короче 4 секунд</p>':'')+
@@ -82,12 +130,12 @@ export function render(data,tab='kpi',idx=-1){
  const {role,month:m,today,cards}=data,solo=role==='HOSTESS',privateView=solo||role==='ADMIN'
  const c=cards[solo?0:idx],x=privateView&&c?data.extra?.[c.code]:null
  const tabs={kpi:solo?'Мои KPI':'Команда',...(privateView?{history:'История',salary:'Зарплата'}:{}),line:'Смены'}
- if(!(tab in tabs))tab='kpi'
+ if(!Object.hasOwn(tabs,tab))tab='kpi'
  const prev=m>(data.manage?'2026-12':'2000-01'),next=m<today.slice(0,7)
  let html=`<div class="rail"><button data-step="-1" aria-label="Прошлый месяц" ${prev?'':'disabled'}>‹</button><strong>${title(m)}</strong><button data-step="1" aria-label="Следующий месяц" ${next?'':'disabled'}>›</button></div>
  <nav>${Object.entries(tabs).map(([id,label])=>`<button data-tab="${id}" aria-pressed="${tab===id}">${label}</button>`).join('')}</nav>
  <p>${{ADMIN:'Координатор',HOSTESS:'Сотрудник',OBSERVER:'Наблюдатель'}[role]}</p>`
- if(tab==='line')return html+shifts(data.line,m,today)
+ if(tab==='line')return html+shifts(data.line,m,today,role==='ADMIN')
  if(!cards.length)return html+'<article>За этот месяц нет карточек.</article>'
  if(data.manage&&role==='ADMIN'&&m>='2026-12'&&cards.every(v=>!v.plan))html+='<button data-mode="plans" class="primary">Создать месяц · '+title(m)+'</button>'
  if(cards.every(v=>!v.plan))html+=`<article><p>За этот месяц нет планов.</p>${prev?'<button class="primary" data-step="-1">'+title(shiftMonth(m,-1))+'</button>':''}</article>`
@@ -95,6 +143,7 @@ export function render(data,tab='kpi',idx=-1){
  if(!solo){
   if(c)html+='<button class="all" data-person="-1">Вся команда</button>'
   html+=`<select aria-label="Сотрудник" id="person"><option value="-1">Вся команда</option>${cards.map((v,i)=>`<option value="${i}" ${i===idx?'selected':''}>${esc(v.name)}</option>`).join('')}</select>`
+  if(!c&&role==='ADMIN')return html+(tab==='history'?teamHistory(data):teamSalary(data))
   if(!c)return html+'<p>Выберите сотрудника.</p>'
  }
  html+=`<h1>${esc(c.name)}</h1><p>${esc(c.team)}${x?.grade?' · '+esc(x.grade):''}</p>`
@@ -308,7 +357,12 @@ if(typeof document!=='undefined'){
    month=shiftMonth(month,Number(b.dataset.step));day=undefined
    refresh();return
   }
-  if(b.dataset.person!==undefined){idx=Number(b.dataset.person);tab='kpi'}
+  if(b.dataset.day&&tab==='line'&&data.role==='ADMIN'){
+   const next=dateOf(month,0,Number(data.line.date.slice(-2))+Number(b.dataset.day))
+   if(next.slice(0,7)===month&&next<=data.today){day=next;refresh()}
+   return
+  }
+  if(b.dataset.person!==undefined)idx=Number(b.dataset.person)
   if(b.dataset.tab){
    tab=b.dataset.tab
    if(tab==='kpi'&&b.getAttribute?.('aria-pressed')==='true')idx=-1
@@ -324,7 +378,6 @@ if(typeof document!=='undefined'){
   }
   if(e.target.id==='person'){
    idx=Number(e.target.value)
-   if(idx===-1)tab='kpi'
    draw()
   }
   if(e.target.id==='line'&&e.target.validity.valid&&e.target.value){day=e.target.value;refresh()}
