@@ -51,6 +51,26 @@ console.log('OK · team history, same-date salary, partial coverage and private 
 for(const tab of ['kpi','salary','line','history'])assert.doesNotMatch(render({...d,role:'OBSERVER'},tab,0),/Зарплата|После удержаний|Неполные отчёты|Дневные отчёты|Пороги и YAP/)
 assert.match(render({...d,month:'2027-01',cards:[{...profile,plan:null,current:null,official:null}]}),/Декабрь 2026/)
 assert.doesNotMatch(render({...d,role:'HOSTESS',cards:[{...profile,plan:null,current:null,official:null}]}),/Итого по полным|NaN/)
+const demo={...two,month:'2027-01',cards:[{...profile,official:null},{...profile,code:'D2',name:'Демо 2',current:{...count,ecc:4,meet:1},official:null}]}
+const teamPage=render(demo)
+assert.match(teamPage,/Рейтинг по ECC/)
+assert.match(teamPage,/LE 46,5/)
+assert.ok(teamPage.indexOf('Демо 2')<teamPage.indexOf('Пример &lt;'))
+const meetHtml=render(demo,'kpi',-1,'meet')
+assert.ok(meetHtml.indexOf('Пример &lt;')<meetHtml.indexOf('Демо 2'))
+assert.match(render({...demo,cards:[demo.cards[0],{...demo.cards[1],current:null}]}),/Без плана или факта · 1/)
+assert.equal((render(two).match(/class="rank">1</g)||[]).length,2)
+assert.doesNotMatch(render(two),/LE по темпу/)
+assert.match(render(demo,'kpi',0),/LE по темпу/)
+const money={...gross,bonus:25,yapFine:10,rules:'2026-12'}
+const withLe={...two,extra:{D1:{...two.extra.D1,forecast:money},D2:{...two.extra.D2,forecast:{...money,cut:'2026-12-28'}}}}
+assert.match(render(withLe,'salary'),/Частичный прогноз · 1 из 2/)
+assert.match(render(withLe,'salary',0),/Как получился прогноз/)
+for(const role of ['HOSTESS','OBSERVER']){
+ assert.doesNotMatch(render({...withLe,role},'salary'),/Как получился прогноз|Рейтинг по|Данные за месяц/)
+ assert.doesNotMatch(render({...demo,role}),/data-rank|LE по темпу|data-current/)
+}
+console.log('OK · KPI ranking, ties, no plan, monthly pace, separate payroll forecast')
 const url='https://example.invalid',origin='https://sfp-samarkand-telegram-test.shaxan-1312.chatgpt.site'
 const req=(body,init='bad',from=origin)=>new Request(url,{method:'POST',headers:{origin:from,'x-sfp-init':init,'content-type':'application/json'},body:JSON.stringify(body)})
 const db={bot:()=>1234567,read:()=>{throw Error('unexpected read')}}
@@ -99,6 +119,15 @@ for(const role of ['ADMIN','HOSTESS','OBSERVER']){
  globalThis.Date=RealDate
  assert.match(main.innerHTML,/Январь 2027/)
  await click({step:'-1'})
+ if(role==='ADMIN'){
+  await click({rank:'hours'})
+  assert.match(main.innerHTML,/Рейтинг по часам/)
+  await click({current:'1'})
+  assert.match(main.innerHTML,/Январь 2027 · Данные/)
+  assert.deepEqual(seen.pop(),{month:'2027-01'})
+  await click({step:'-1'})
+  seen.pop()
+ }
  if(role!=='HOSTESS')await click({person:'0'})
  assert.match(main.innerHTML,/Срез по 29.12.2026/)
  if(role==='OBSERVER')assert.doesNotMatch(main.innerHTML,/Зарплата/)
