@@ -41,11 +41,15 @@ export async function handle(req,db){
    const {done,value}=await reader.read()
    if(done)break
    size+=value.length
-   if(size>512){await reader.cancel();return out(413)}
+   if(size>24576){await reader.cancel();return out(413)}
    body+=decoder.decode(value,{stream:true})
   }
   input=JSON.parse(body+decoder.decode())
-  if(!input||Object.keys(input).some(k=>!['month','date'].includes(k))||
+  const fields={plans:['rows'],thresholds:['rows'],official:['date','rows'],add:['name','team','grade'],archive:['code'],restore:['code']}
+  const write=input&&Object.hasOwn(input,'kind')
+  if(write&&(typeof input.kind!=='string'||!Object.hasOwn(fields,input.kind)||!Number.isSafeInteger(input.rev)||input.rev<1))return out(400)
+  const allowed=write?['month','kind','rev',...fields[input.kind]]:['month','date']
+  if(!input||Object.keys(input).some(k=>!allowed.includes(k))||
     typeof input.month!=='string'||!/^20\d{2}-(0[1-9]|1[012])$/.test(input.month))return out(400)
   if('date' in input&&(typeof input.date!=='string'||input.date.slice(0,7)!==input.month||
     !/^20\d\d-\d\d-\d\d$/.test(input.date)||new Date(input.date).toISOString().slice(0,10)!==input.date))return out(400)
@@ -55,6 +59,13 @@ export async function handle(req,db){
   if(!bot)return out(503)
   let actor
   try{actor=(await telegram(init,bot)).split(':')[2]}catch{return out(401)}
+  if(input.kind){
+   const answer=await db.save(actor,input)
+   if(!answer)return out(403)
+   if(answer.ok===true)return out(200,{ok:true,rev:answer.rev})
+   if(answer.error==='stale')return out(409,{ok:false,error:'stale'})
+   return out(422,{ok:false,error:answer.error==='duplicate'?'duplicate':'invalid'})
+  }
   const data=await db.read(actor,input.month+'-01',input.date??null)
   if(data?.role!=='ADMIN'||data?.line?.role!=='ADMIN'||data.month!==input.month||
     !Array.isArray(data.cards)||!Array.isArray(data.line.staff)||!data.extra)return out(403)
