@@ -17,12 +17,12 @@ export async function telegram(raw,botId,now=Date.now(),keyHex=telegramPublicKey
 }
 
 
-const ui='https://shaxan1991-jpg.github.io'
+const ui='https://sfp-samarkand-telegram-test.shaxan-1312.chatgpt.site'
 export async function handle(req,db){
  const headers={'Cache-Control':'private, no-store','Vary':'Origin','X-Content-Type-Options':'nosniff'}
  const out=(status,obj)=>Response.json(obj||{ok:false},{status,headers})
  const origin=req.headers.get('origin')
- if(origin&&origin!==ui)return out(403)
+ if(origin!==ui)return out(403)
  if(origin){
   headers['Access-Control-Allow-Origin']=origin
   headers['Access-Control-Allow-Methods']='POST,OPTIONS'
@@ -56,10 +56,8 @@ export async function handle(req,db){
   let actor
   try{actor=(await telegram(init,bot)).split(':')[2]}catch{return out(401)}
   const data=await db.read(actor,input.month+'-01',input.date??null)
-  if(!data||!['HOSTESS','ADMIN','OBSERVER'].includes(data.role)||data.role!==data.line?.role||
-     data.month!==input.month||!Array.isArray(data.cards))return out(403)
-  if(data.role==='HOSTESS'&&(data.cards.length>1||data.line.staff.length>1||Object.keys(data.extra).some(k=>k!==data.cards[0]?.code)))return out(403)
-  if(data.role==='OBSERVER'&&('extra' in data||data.cards.some(c=>'code' in c||'pay' in c)))return out(403)
+  if(data?.role!=='ADMIN'||data?.line?.role!=='ADMIN'||data.month!==input.month||
+    !Array.isArray(data.cards)||!Array.isArray(data.line.staff)||!data.extra)return out(403)
   return out(200,{...data,ok:true})
  }catch{return out(503)}
 }
